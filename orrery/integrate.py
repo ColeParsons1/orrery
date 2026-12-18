@@ -1,0 +1,260 @@
+"""Symplectic N-body integration with conserved-quantity tracking.
+
+The :class:`Simulation` holds a list of :class:`~orrery.bodies.Body` and
+advances it with either
+
+* ``"leapfrog"`` - kick-drift-kick velocity Verlet (2nd order), or
+* ``"yoshida"`` - Yoshida's 4th-order composition of leapfrog steps.
+
+Both are symplectic and time-reversible, so energy errors oscillate
+instead of growing secularly.  Bodies with ``gm == 0`` are test particles:
+they feel gravity but exert none.  A test particle can optionally be
+restricted to a subset of attractors (``attractors={idx: [0]}`` makes it
+feel only body 0 - the patched-conic approximation used for transfers).
+
+Scheduled impulsive burns (instantaneous velocity changes, no engines or
+mass flow) are applied exactly at their epoch between steps.
+"""
+
+import math
+
+__all__ = ["Simulation", "Burn", "total_energy", "linear_momentum",
+           "angular_momentum", "INTEGRATORS"]
+
+_CBRT2 = 2.0 ** (1.0 / 3.0)
+_W1 = 1.0 / (2.0 - _CBRT2)
+_W0 = -_CBRT2 / (2.0 - _CBRT2)
+# Yoshida (1990) drift (c) and kick (d) coefficients.
+_YC = (_W1 / 2.0, (_W0 + _W1) / 2.0, (_W0 + _W1) / 2.0, _W1 / 2.0)
+_YD = (_W1, _W0, _W1)
+
+INTEGRATORS = ("leapfrog", "yoshida")
+
+
+class Burn:
+    """An impulsive velocity change.
+
+    ``mode`` is ``"prograde"`` (``dv`` is a signed speed along the current
+    velocity direction) or ``"vector"`` (``dv`` is a 3-vector).
+    """
+
+    def __init__(self, t, body, dv, mode="prograde", label=""):
+        self.t = float(t)
+        self.body = body
+        self.dv = dv
+        self.mode = mode
+        self.label = label
+        self.applied_at = None
+
+    def apply(self, b):
+        if self.mode == "prograde":
+            speed = math.sqrt(sum(c * c for c in b.vel))
+            for i in range(3):
+                b.vel[i] += self.dv * b.vel[i] / speed
+        else:
+            for i in range(3):
+                b.vel[i] += self.dv[i]
+
+
+def total_energy(bodies):
+    """Kinetic + potential energy (in GM units; constant G factored out)."""
+    ke = 0.0
+    pe = 0.0
+    n = len(bodies)
+    for i in range(n):
+        bi = bodies[i]
+        if bi.gm == 0.0:
+            continue
+        ke += 0.5 * bi.gm * (bi.vel[0] ** 2 + bi.vel[1] ** 2 + bi.vel[2] ** 2)
+        for j in range(i + 1, n):
+            bj = bodies[j]
+            if bj.gm == 0.0:
+                continue
+            dx = bi.pos[0] - bj.pos[0]
+            dy = bi.pos[1] - bj.pos[1]
+            dz = bi.pos[2] - bj.pos[2]
+            pe -= bi.gm * bj.gm / math.sqrt(dx * dx + dy * dy + dz * dz)
+    return ke + pe
+
+
+def linear_momentum(bodies):
+    return [sum(b.gm * b.vel[i] for b in bodies) for i in range(3)]
+
+
+def angular_momentum(bodies):
+    lx = ly = lz = 0.0
+    for b in bodies:
+        x, y, z = b.pos
+        vx, vy, vz = b.vel
+        lx += b.gm * (y * vz - z * vy)
+        ly += b.gm * (z * vx - x * vz)
+        lz += b.gm * (x * vy - y * vx)
+    return [lx, ly, lz]
+
+
+class Simulation:
+    """Fixed-step symplectic integrator over a list of bodies."""
+
+    def __init__(self, bodies, dt, integrator="yoshida", attractors=None,
+                 burns=None):
+        if integrator not in INTEGRATORS:
+            raise ValueError("integrator must be one of %s" % (INTEGRATORS,))
+        if dt <= 0.0:
+            raise ValueError("dt must be positive")
+        self.bodies = bodies
+        self.dt = float(dt)
+        self.integrator = integrator
+        self.t = 0.0
+        self.steps = 0
+        self.attractors = dict(attractors or {})
+        self.burns = sorted(burns or [], key=lambda b: b.t)
+        self._index = {b.name: i for i, b in enumerate(bodies)}
+        self._massive = [i for i, b in enumerate(bodies) if b.gm != 0.0]
+        self._acc = None
+        self.e0 = total_energy(bodies)
+        self.p0 = linear_momentum(bodies)
+        self.l0 = angular_momentum(bodies)
+
+    # -- forces -----------------------------------------------------------
+    def accelerations(self):
+        bodies = self.bodies
+        n = len(bodies)
+        pos = [b.pos for b in bodies]
+        ax = [0.0] * n
+        ay = [0.0] * n
+        az = [0.0] * n
+        massive = self._massive
+        # Mutual attraction between massive bodies (each pair once).
+        for a_i, i in enumerate(massive):
+            xi, yi, zi = pos[i]
+            gi = bodies[i].gm
+            for j in massive[a_i + 1:]:
+                xj, yj, zj = pos[j]
+                dx = xj - xi
+                dy = yj - yi
+                dz = zj - zi
+                r2 = dx * dx + dy * dy + dz * dz
+                inv3 = 1.0 / (r2 * math.sqrt(r2))
+                fi = bodies[j].gm * inv3
+                fj = gi * inv3
+                ax[i] += fi * dx
+                ay[i] += fi * dy
+                az[i] += fi * dz
+                ax[j] -= fj * dx
+                ay[j] -= fj * dy
+                az[j] -= fj * dz
+        # Test particles feel the massive bodies (or a chosen subset).
+        for k, b in enumerate(bodies):
+            if b.gm != 0.0:
+                continue
+            xk, yk, zk = pos[k]
+            for j in self.attractors.get(k, massive):
+                xj, yj, zj = pos[j]
+                dx = xj - xk
+                dy = yj - yk
+                dz = zj - zk
+                r2 = dx * dx + dy * dy + dz * dz
+                f = bodies[j].gm / (r2 * math.sqrt(r2))
+                ax[k] += f * dx
+                ay[k] += f * dy
+                az[k] += f * dz
+        return ax, ay, az
+
+    def _kick(self, h, acc):
+        ax, ay, az = acc
+        for i, b in enumerate(self.bodies):
+            v = b.vel
+            v[0] += h * ax[i]
+            v[1] += h * ay[i]
+            v[2] += h * az[i]
+
+    def _drift(self, h):
+        for b in self.bodies:
+            p, v = b.pos, b.vel
+            p[0] += h * v[0]
+            p[1] += h * v[1]
+            p[2] += h * v[2]
+
+    # -- stepping ---------------------------------------------------------
+    def _step(self, h):
+        if self.integrator == "leapfrog":
+            if self._acc is None:
+                self._acc = self.accelerations()
+            self._kick(0.5 * h, self._acc)
+            self._drift(h)
+            self._acc = self.accelerations()
+            self._kick(0.5 * h, self._acc)
+        else:
+            for k in range(3):
+                self._drift(_YC[k] * h)
+                self._kick(_YD[k] * h, self.accelerations())
+            self._drift(_YC[3] * h)
+
+    def _apply_due_burns(self):
+        for burn in self.burns:
+            if burn.applied_at is None and burn.t <= self.t + 1e-9:
+                body = burn.body
+                if not isinstance(body, int):
+                    body = self._index[body]
+                burn.apply(self.bodies[body])
+                burn.applied_at = self.t
+                self._acc = None
+
+    def step(self, max_h=None):
+        """Advance one step of ``dt``, landing exactly on any burn epoch.
+
+        ``max_h`` shortens the step (used to stop exactly at a run's end).
+        """
+        self._apply_due_burns()
+        h = self.dt if max_h is None else min(self.dt, max_h)
+        nxt = [b.t for b in self.burns
+               if b.applied_at is None and self.t < b.t < self.t + h - 1e-9]
+        if nxt:
+            h = min(nxt) - self.t
+        self._step(h)
+        self.t += h
+        self.steps += 1
+        self._apply_due_burns()
+
+    def run(self, duration, record_every=None, callback=None):
+        """Integrate for exactly ``duration`` days (the last step is
+        shortened if needed).
+
+        ``callback(sim)`` is called at the start, every ``record_every``
+        days (default: every step) and at the final state.
+        """
+        t_end = self.t + duration
+        next_rec = self.t
+        last_rec = None
+        if callback is not None:
+            callback(self)
+            last_rec = self.t
+            next_rec += record_every or self.dt
+        while self.t < t_end - 1e-9:
+            self.step(t_end - self.t)
+            if callback is not None and self.t >= next_rec - 1e-9:
+                callback(self)
+                last_rec = self.t
+                next_rec += record_every or self.dt
+        if callback is not None and last_rec != self.t:
+            callback(self)          # always report the final state
+        return self
+
+    # -- diagnostics ------------------------------------------------------
+    def energy_error(self):
+        """Relative energy change since the start."""
+        return (total_energy(self.bodies) - self.e0) / abs(self.e0)
+
+    def momentum_error(self):
+        p = linear_momentum(self.bodies)
+        scale = sum(b.gm * math.sqrt(sum(c * c for c in b.vel))
+                    for b in self.bodies) or 1.0
+        return math.sqrt(sum((p[i] - self.p0[i]) ** 2 for i in range(3))) / scale
+
+    def angular_momentum_error(self):
+        l1 = angular_momentum(self.bodies)
+        n0 = math.sqrt(sum(c * c for c in self.l0)) or 1.0
+        return math.sqrt(sum((l1[i] - self.l0[i]) ** 2 for i in range(3))) / n0
+
+    def body(self, name):
+        return self.bodies[self._index[name]]
