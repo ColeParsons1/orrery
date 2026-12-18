@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+.DS_Store
+._*
+# scratch viewers (orbit.html is the committed sample)
+out/
