@@ -1,0 +1,56 @@
+import contextlib
+import io
+import json
+import os
+import re
+import tempfile
+import unittest
+
+from orrery import cli, scenarios, viewer
+
+
+class TestViewer(unittest.TestCase):
+    def test_html_embeds_parseable_data(self):
+        res = scenarios.run(scenarios.build("transfer"))
+        html = viewer.render_html([res])
+        self.assertTrue(html.startswith("<!DOCTYPE html>"))
+        m = re.search(r"const RUNS = (\[.*?\]);\n", html, re.S)
+        self.assertIsNotNone(m)
+        data = json.loads(m.group(1).replace("<\\/", "</"))
+        self.assertEqual(data[0]["name"], "transfer")
+        self.assertNotIn("_sim", data[0])
+        for control in ('id="play"', 'id="speed"', 'id="trails"',
+                        'id="zoom"', 'id="frame"', 'id="legend"'):
+            self.assertIn(control, html)
+
+
+class TestCLI(unittest.TestCase):
+    def _run(self, argv):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            code = cli.main(argv)
+        self.assertEqual(code, 0)
+        return buf.getvalue()
+
+    def test_run_writes_viewer(self):
+        out = os.path.join(tempfile.mkdtemp(), "orbit.html")
+        text = self._run(["run", "--scenario", "transfer", "--out", out])
+        self.assertIn("probe-Mars separation", text)
+        self.assertTrue(os.path.getsize(out) > 10000)
+
+    def test_run_with_overrides(self):
+        out = os.path.join(tempfile.mkdtemp(), "orbit.html")
+        text = self._run(["run", "--scenario", "inner", "--years", "0.5",
+                          "--dt", "0.5", "--integrator", "leapfrog",
+                          "--date", "2030-01-01", "--out", out])
+        self.assertIn("0.5 yr", text)
+
+    def test_hohmann_and_state(self):
+        self.assertIn("2.945 km/s", self._run(["hohmann"]))
+        text = self._run(["state", "--date", "2026-12-18"])
+        self.assertIn("Neptune", text)
+        self.assertIn("Moon is", text)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,222 @@
+"""Ready-made scenarios and the recorder that turns runs into frames.
+
+Each scenario builder returns a :class:`Scenario` (bodies + integrator
+settings + metadata); :func:`run` integrates it and records compact frame
+data for the HTML viewer.
+
+* ``inner``    - Sun, Mercury, Venus, Earth, Moon and Mars from a real date.
+* ``solar``    - the Sun and all eight planets (Earth+Moon combined).
+* ``lagrange`` - Sun + Jupiter with Trojan test particles at and near the
+  L4 / L5 points; view it in Jupiter's rotating frame to see tadpoles.
+* ``transfer`` - an Earth -> Mars Hohmann transfer flown with two
+  impulsive burns (patched-conic: the probe feels only the Sun).
+"""
+
+import math
+from datetime import datetime
+
+from . import bodies as B
+from . import kepler
+from .integrate import Burn, Simulation
+
+__all__ = ["Scenario", "SCENARIOS", "build", "run", "DEFAULT_DATE"]
+
+DEFAULT_DATE = datetime(2026, 12, 18)
+
+
+class Scenario:
+    def __init__(self, name, title, description, bodies, dt, duration,
+                 record_every, integrator="yoshida", attractors=None,
+                 burns=None, frame=None, view_au=2.0, notes=None):
+        self.name = name
+        self.title = title
+        self.description = description
+        self.bodies = bodies
+        self.dt = dt
+        self.duration = duration
+        self.record_every = record_every
+        self.integrator = integrator
+        self.attractors = attractors or {}
+        self.burns = burns or []
+        self.frame = frame          # suggested rotating-frame body name
+        self.view_au = view_au      # suggested half-width of the view
+        self.notes = notes or {}
+
+    def simulation(self):
+        return Simulation(self.bodies, self.dt, self.integrator,
+                          attractors=self.attractors, burns=self.burns)
+
+
+def inner(date=DEFAULT_DATE, years=2.0, dt=0.25, integrator="yoshida"):
+    names = ("Sun", "Mercury", "Venus", "Earth", "Moon", "Mars")
+    return Scenario(
+        "inner", "Inner solar system",
+        "Sun, Mercury, Venus, Earth, Moon and Mars from their osculating "
+        "elements on %s, integrated with mutual gravity." % date.date(),
+        B.solar_system(date, names), dt, years * 365.25, 2.0,
+        integrator=integrator, view_au=1.8,
+        notes={"start": date.isoformat()})
+
+
+def solar(date=DEFAULT_DATE, years=60.0, dt=2.0, integrator="yoshida"):
+    names = ("Sun",) + B.PLANETS
+    return Scenario(
+        "solar", "Sun and eight planets",
+        "All eight planets from %s (Earth and Moon merged), %g years."
+        % (date.date(), years),
+        B.solar_system(date, names), dt, years * 365.25, 30.0,
+        integrator=integrator, view_au=32.0,
+        notes={"start": date.isoformat()})
+
+
+def lagrange(years=300.0, dt=10.0, integrator="yoshida"):
+    """Sun-Jupiter circular orbit plus Trojan test particles."""
+    a = 5.2026
+    gs, gj = B.GM_SUN, B.GM["Jupiter"]
+    mu_tot = gs + gj
+    n = math.sqrt(mu_tot / a ** 3)
+    # Barycentric circular orbit for the two primaries along +x.
+    xs, xj = -a * gj / mu_tot, a * gs / mu_tot
+    sun = B.Body("Sun", gs, [xs, 0, 0], [0, n * xs, 0], B.COLORS["Sun"])
+    jup = B.Body("Jupiter", gj, [xj, 0, 0], [0, n * xj, 0],
+                 B.COLORS["Jupiter"])
+    bodies = [sun, jup]
+
+    def trojan(name, lead_deg, dr=0.0, color="#9be29b"):
+        # L4/L5 sit at the apex of an equilateral triangle on the Sun-
+        # Jupiter line, i.e. 60 deg ahead/behind Jupiter as seen from the
+        # Sun, at distance a from both primaries.
+        ang = math.radians(lead_deg)
+        r = a * (1.0 + dr)
+        x = xs + r * math.cos(ang)
+        y = r * math.sin(ang)
+        return B.Body(name, 0.0, [x, y, 0.0], [-n * y, n * x, 0.0], color)
+
+    bodies += [
+        trojan("L4", 60.0, color="#7ee787"),
+        trojan("L5", -60.0, color="#79c0ff"),
+        trojan("Tadpole", 60.0, dr=0.006, color="#f0a8ff"),
+        trojan("Large tadpole", -60.0, dr=0.012, color="#ffb86b"),
+    ]
+    return Scenario(
+        "lagrange", "Trojan points of Jupiter",
+        "Sun and Jupiter on a circular orbit with massless Trojans: two "
+        "parked exactly at L4/L5 and two displaced outward, which librate "
+        "in tadpole loops (~150-year period). Switch the frame to "
+        "'rotating with Jupiter' to see them.",
+        bodies, dt, years * 365.25, 60.0, integrator=integrator,
+        frame="Jupiter", view_au=7.0,
+        notes={"a_jupiter": a, "libration_years":
+               kepler.period(a, mu_tot) / 365.25
+               / math.sqrt(27.0 * gj / (4.0 * gs))})
+
+
+def transfer(dt=0.5, integrator="yoshida", extra_days=420.0):
+    """Earth -> Mars Hohmann transfer with two impulsive burns."""
+    r1, r2 = 1.0, 1.523679
+    gs = B.GM_SUN
+    h = kepler.hohmann(r1, r2, gs)
+    ge = B.GM["Earth"] + B.GM["Moon"]
+    gm_ = B.GM["Mars"]
+    v_e = math.sqrt((gs + ge) / r1)
+    v_m = math.sqrt((gs + gm_) / r2)
+    ph = h["phase"]
+    earth = B.Body("Earth", ge, [r1, 0, 0], [0, v_e, 0], B.COLORS["Earth"])
+    mars = B.Body("Mars", gm_, [r2 * math.cos(ph), r2 * math.sin(ph), 0],
+                  [-v_m * math.sin(ph), v_m * math.cos(ph), 0],
+                  B.COLORS["Mars"])
+    sun = B.Body("Sun", gs, [0, 0, 0], [0, 0, 0], B.COLORS["Sun"])
+    probe = B.Body("Probe", 0.0, [r1, 0, 0], [0, math.sqrt(gs / r1), 0],
+                   "#ffffff")
+    bodies = [sun, earth, mars, probe]
+    burns = [
+        Burn(0.0, "Probe", h["dv1"], label="trans-Mars injection"),
+        Burn(h["t_transfer"], "Probe", h["dv2"], label="Mars orbit insertion"),
+    ]
+    return Scenario(
+        "transfer", "Earth to Mars Hohmann transfer",
+        "Idealised circular coplanar Earth and Mars orbits. The probe "
+        "leaves Earth's orbit with a %.2f km/s prograde burn, coasts %.0f "
+        "days along the transfer ellipse and circularises at Mars with "
+        "%.2f km/s. Mars leads by %.1f deg at launch so they meet."
+        % (h["dv1"] * B.AU_KM / 86400.0, h["t_transfer"],
+           h["dv2"] * B.AU_KM / 86400.0, math.degrees(ph)),
+        bodies, dt, h["t_transfer"] + extra_days, 2.0,
+        integrator=integrator, attractors={3: [0]}, burns=burns,
+        view_au=1.8,
+        notes={"dv1_kms": h["dv1"] * B.AU_KM / 86400.0,
+               "dv2_kms": h["dv2"] * B.AU_KM / 86400.0,
+               "t_transfer_days": h["t_transfer"],
+               "phase_deg": math.degrees(ph)})
+
+
+SCENARIOS = {"inner": inner, "solar": solar, "lagrange": lagrange,
+             "transfer": transfer}
+
+
+def build(name, **kwargs):
+    try:
+        builder = SCENARIOS[name]
+    except KeyError:
+        raise ValueError("unknown scenario %r (choose from %s)"
+                         % (name, ", ".join(sorted(SCENARIOS))))
+    return builder(**kwargs)
+
+
+def run(scenario, scale=1e5):
+    """Integrate a scenario and record frames for the viewer.
+
+    Positions are stored as integers in units of ``1/scale`` AU (x, y in
+    the ecliptic plane).  Returns a JSON-ready dict.
+    """
+    sim = scenario.simulation()
+    times, frames, energy = [], [], []
+
+    def record(s):
+        times.append(round(s.t, 4))
+        row = []
+        for b in s.bodies:
+            row.append(int(round(b.pos[0] * scale)))
+            row.append(int(round(b.pos[1] * scale)))
+        frames.append(row)
+        energy.append(float("%.3e" % s.energy_error()))
+
+    sim.run(scenario.duration, scenario.record_every, record)
+    return {
+        "name": scenario.name,
+        "title": scenario.title,
+        "description": scenario.description,
+        "integrator": scenario.integrator,
+        "dt": scenario.dt,
+        "scale": scale,
+        "start": scenario.notes.get("start"),
+        "frame": scenario.frame,
+        "view_au": scenario.view_au,
+        "bodies": [{"name": b.name, "color": b.color,
+                    "massive": b.gm != 0.0,
+                    "radius": _marker_radius(b)} for b in sim.bodies],
+        "burns": [{"t": round(bn.t, 3), "body": bn.body, "label": bn.label}
+                  for bn in scenario.burns],
+        "times": times,
+        "frames": frames,
+        "energy": energy,
+        "stats": {
+            "steps": sim.steps,
+            "days": round(sim.t, 3),
+            "energy_drift": sim.energy_error(),
+            "momentum_drift": sim.momentum_error(),
+            "angular_momentum_drift": sim.angular_momentum_error(),
+        },
+        "notes": scenario.notes,
+        "_sim": sim,
+    }
+
+
+def _marker_radius(b):
+    if b.name == "Sun":
+        return 7
+    if b.gm == 0.0:
+        return 2.5
+    if b.gm > 1e-8:        # gas giants
+        return 5
+    return 3.5

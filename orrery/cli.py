@@ -1,0 +1,145 @@
+"""Command-line interface: ``python3 -m orrery <command>``.
+
+Commands
+--------
+list                         describe the built-in scenarios
+run --scenario NAME|all      integrate and write the HTML viewer
+state --date YYYY-MM-DD      print heliocentric planet positions
+hohmann --r1 1 --r2 1.524    print an impulsive transfer budget
+"""
+
+import argparse
+import math
+import sys
+import time
+from datetime import datetime
+
+from . import bodies as B
+from . import kepler, scenarios, viewer
+
+KMS = B.AU_KM / 86400.0   # AU/day -> km/s
+
+
+def _date(text):
+    for fmt in ("%Y-%m-%d", "%Y-%m-%d %H:%M", "%Y-%m-%dT%H:%M"):
+        try:
+            return datetime.strptime(text, fmt)
+        except ValueError:
+            pass
+    raise argparse.ArgumentTypeError("bad date %r (use YYYY-MM-DD)" % text)
+
+
+def build_parser():
+    p = argparse.ArgumentParser(
+        prog="orrery",
+        description="N-body orbital mechanics sandbox with HTML playback.")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("list", help="list built-in scenarios")
+
+    r = sub.add_parser("run", help="integrate scenario(s), write orbit.html")
+    r.add_argument("--scenario", default="all",
+                   choices=sorted(scenarios.SCENARIOS) + ["all"])
+    r.add_argument("--date", type=_date, default=scenarios.DEFAULT_DATE,
+                   help="start date for inner/solar (default 2026-12-18)")
+    r.add_argument("--years", type=float, default=None,
+                   help="override the scenario duration")
+    r.add_argument("--dt", type=float, default=None,
+                   help="override the step size in days")
+    r.add_argument("--integrator", choices=("yoshida", "leapfrog"),
+                   default="yoshida")
+    r.add_argument("--out", default="orbit.html")
+
+    s = sub.add_parser("state", help="planet positions on a date")
+    s.add_argument("--date", type=_date, default=scenarios.DEFAULT_DATE)
+
+    h = sub.add_parser("hohmann", help="Hohmann transfer between circular "
+                                       "heliocentric orbits")
+    h.add_argument("--r1", type=float, default=1.0, help="AU")
+    h.add_argument("--r2", type=float, default=1.523679, help="AU")
+    return p
+
+
+def _kwargs(name, args):
+    kw = {"integrator": args.integrator}
+    if args.dt is not None:
+        kw["dt"] = args.dt
+    if name in ("inner", "solar"):
+        kw["date"] = args.date
+    if args.years is not None and name != "transfer":
+        kw["years"] = args.years
+    return kw
+
+
+def cmd_run(args):
+    names = (["inner", "solar", "lagrange", "transfer"]
+             if args.scenario == "all" else [args.scenario])
+    runs = []
+    for name in names:
+        sc = scenarios.build(name, **_kwargs(name, args))
+        t0 = time.time()
+        res = scenarios.run(sc)
+        st = res["stats"]
+        print("%-9s %-32s %6d steps  %7.1f yr  dE/E %+.2e  "
+              "dL/L %.1e  %d frames  %.1fs"
+              % (name, sc.title, st["steps"], st["days"] / 365.25,
+                 st["energy_drift"], st["angular_momentum_drift"],
+                 len(res["frames"]), time.time() - t0))
+        if name == "transfer":
+            sim = res["_sim"]
+            miss = math.dist(sim.body("Probe").pos, sim.body("Mars").pos)
+            n = res["notes"]
+            print("          burns %.3f + %.3f km/s, %.1f-day coast, "
+                  "probe-Mars separation at end %.0f km"
+                  % (n["dv1_kms"], n["dv2_kms"], n["t_transfer_days"],
+                     miss * B.AU_KM))
+        runs.append(res)
+    size = viewer.write_html(args.out, runs)
+    print("wrote %s (%.0f KB)" % (args.out, size / 1024.0))
+    return 0
+
+
+def cmd_list(_args):
+    for name in sorted(scenarios.SCENARIOS):
+        sc = scenarios.build(name)
+        print("%-9s %s\n          %s\n" % (name, sc.title, sc.description))
+    return 0
+
+
+def cmd_state(args):
+    print("Heliocentric ecliptic J2000 positions on %s" % args.date.date())
+    print("%-8s %10s %10s %10s %9s %8s"
+          % ("body", "x AU", "y AU", "z AU", "r AU", "lon deg"))
+    for name in B.PLANETS:
+        pos, _vel = B.planet_heliocentric(name, args.date)
+        r = math.sqrt(sum(c * c for c in pos))
+        lon = math.degrees(math.atan2(pos[1], pos[0])) % 360.0
+        print("%-8s %10.5f %10.5f %10.5f %9.5f %8.2f"
+              % (name, pos[0], pos[1], pos[2], r, lon))
+    mr, _ = B.moon_geocentric(args.date)
+    print("Moon is %.0f km from Earth"
+          % (math.sqrt(sum(c * c for c in mr)) * B.AU_KM))
+    return 0
+
+
+def cmd_hohmann(args):
+    h = kepler.hohmann(args.r1, args.r2, B.GM_SUN)
+    print("Hohmann transfer %.4f AU -> %.4f AU" % (args.r1, args.r2))
+    print("  transfer semi-major axis  %.4f AU" % h["a_transfer"])
+    print("  departure burn            %+.3f km/s" % (h["dv1"] * KMS))
+    print("  arrival burn              %+.3f km/s" % (h["dv2"] * KMS))
+    print("  total delta-v             %.3f km/s"
+          % ((abs(h["dv1"]) + abs(h["dv2"])) * KMS))
+    print("  coast time                %.1f days" % h["t_transfer"])
+    print("  target lead at launch     %.1f deg" % math.degrees(h["phase"]))
+    return 0
+
+
+def main(argv=None):
+    args = build_parser().parse_args(argv)
+    return {"run": cmd_run, "list": cmd_list, "state": cmd_state,
+            "hohmann": cmd_hohmann}[args.cmd](args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

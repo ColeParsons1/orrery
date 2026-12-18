@@ -1,0 +1,83 @@
+import math
+import unittest
+
+from orrery import kepler, scenarios
+from orrery.bodies import GM_SUN
+
+
+def angle_from_jupiter(sim, name):
+    sun, jup, p = sim.body("Sun").pos, sim.body("Jupiter").pos, sim.body(name).pos
+    aj = math.atan2(jup[1] - sun[1], jup[0] - sun[0])
+    ap = math.atan2(p[1] - sun[1], p[0] - sun[0])
+    return math.degrees((ap - aj + math.pi) % (2 * math.pi) - math.pi)
+
+
+class TestTransfer(unittest.TestCase):
+    def test_probe_meets_mars_and_circularises(self):
+        sc = scenarios.build("transfer")
+        sim = sc.simulation()
+        t_arr = sc.notes["t_transfer_days"]
+        sim.run(t_arr)
+        probe, mars = sim.body("Probe"), sim.body("Mars")
+        self.assertAlmostEqual(sim.t, t_arr, places=6)
+        self.assertLess(math.dist(probe.pos, mars.pos), 0.002)   # < 300,000 km
+        # both burns fired exactly at their epochs
+        self.assertEqual([b.applied_at for b in sc.burns], [0.0, t_arr])
+        el = kepler.state_to_elements(probe.pos, probe.vel, GM_SUN)
+        self.assertLess(el["e"], 1e-3)
+        self.assertAlmostEqual(el["a"], 1.523679, delta=1e-3)
+        sim.run(sc.duration - sim.t)
+        self.assertLess(math.dist(probe.pos, mars.pos), 0.002)
+
+    def test_transfer_orbit_apsides(self):
+        sc = scenarios.build("transfer")
+        sim = sc.simulation()
+        sim.run(10.0)
+        p = sim.body("Probe")
+        el = kepler.state_to_elements(p.pos, p.vel, GM_SUN)
+        self.assertAlmostEqual(el["a"] * (1 - el["e"]), 1.0, delta=1e-4)
+        self.assertAlmostEqual(el["a"] * (1 + el["e"]), 1.523679, delta=1e-4)
+
+
+class TestLagrange(unittest.TestCase):
+    def test_trojans_stay_put_and_librate(self):
+        sc = scenarios.build("lagrange", years=200.0)
+        sim = sc.simulation()
+        ranges = {n: [999.0, -999.0] for n in ("L4", "L5", "Tadpole")}
+
+        def cb(s):
+            for n, rg in ranges.items():
+                a = angle_from_jupiter(s, n)
+                rg[0], rg[1] = min(rg[0], a), max(rg[1], a)
+
+        sim.run(sc.duration, record_every=50.0, callback=cb)
+        self.assertAlmostEqual(ranges["L4"][0], 60.0, delta=0.05)
+        self.assertAlmostEqual(ranges["L4"][1], 60.0, delta=0.05)
+        self.assertAlmostEqual(ranges["L5"][0], -60.0, delta=0.05)
+        lo, hi = ranges["Tadpole"]
+        self.assertGreater(lo, 20.0)      # librates about L4 ...
+        self.assertLess(hi, 110.0)        # ... without escaping
+        self.assertGreater(hi - lo, 20.0)  # and really does move
+
+
+class TestRunRecorder(unittest.TestCase):
+    def test_inner_run_energy_and_frames(self):
+        res = scenarios.run(scenarios.build("inner", years=1.0))
+        self.assertEqual(len(res["frames"]), len(res["times"]))
+        self.assertEqual(len(res["frames"][0]), 2 * len(res["bodies"]))
+        self.assertLess(max(abs(e) for e in res["energy"]), 1e-6)
+        self.assertAlmostEqual(res["times"][-1], 365.25, places=3)
+
+    def test_deterministic(self):
+        a = scenarios.run(scenarios.build("transfer"))
+        b = scenarios.run(scenarios.build("transfer"))
+        self.assertEqual(a["frames"], b["frames"])
+        self.assertEqual(a["energy"], b["energy"])
+
+    def test_unknown_scenario(self):
+        with self.assertRaises(ValueError):
+            scenarios.build("warp")
+
+
+if __name__ == "__main__":
+    unittest.main()
