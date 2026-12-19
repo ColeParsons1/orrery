@@ -79,6 +79,35 @@ class TestRunRecorder(unittest.TestCase):
             scenarios.build("warp")
 
 
+class TestHalley(unittest.TestCase):
+    def test_integrating_back_from_2061_finds_the_1986_perihelion(self):
+        # Start at the 2061 perihelion, reverse time and integrate with
+        # all eight planets: the comet must pass perihelion again within a
+        # few days of 1986-02-09 at q ~ 0.587 AU, despite the run ignoring
+        # Halley's non-gravitational (outgassing) forces.
+        from datetime import datetime, timedelta
+        sim = scenarios.build("halley").simulation().reverse()
+        sun, comet = sim.body("Sun"), sim.body("Halley")
+        sim.run(72 * 365.25)
+        best_d, best_t = 99.0, None
+        while sim.t < 78 * 365.25:
+            sim.step()
+            d = math.dist(comet.pos, sun.pos)
+            if d < best_d:
+                best_d, best_t = d, sim.t
+        when = scenarios.HALLEY_PERIHELION - timedelta(days=best_t)
+        self.assertLess(abs((when - datetime(1986, 2, 9)).days), 5, when)
+        self.assertAlmostEqual(best_d, 0.587, delta=0.005)
+
+    def test_reverse_retraces_a_run(self):
+        sim = scenarios.build("figure8").simulation()
+        start = [list(b.pos) for b in sim.bodies]
+        sim.run(2.0)
+        sim.reverse().run(2.0)
+        for b, p0 in zip(sim.bodies, start):
+            self.assertLess(math.dist(b.pos, p0), 1e-12)
+
+
 class TestFigureEight(unittest.TestCase):
     def test_returns_to_start_after_one_period(self):
         sim = scenarios.build("figure8").simulation()

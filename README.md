@@ -5,11 +5,12 @@ system from embedded orbital elements, Lagrange-point dynamics and
 impulsive-burn transfers, with a self-contained HTML canvas playback.
 Pure Python 3, standard library only.
 
-Open [`orbit.html`](orbit.html) (see *Viewing in a browser*) to watch six
+Open [`orbit.html`](orbit.html) (see *Viewing in a browser*) to watch seven
 pre-computed runs: the inner planets, all eight planets over 60 years,
 Jupiter's Trojan points in the co-rotating frame, an idealised
 Earth-to-Mars Hohmann transfer, the real 2026 Mars window flown on a
-Lambert arc, and the three-body figure-eight choreography.
+Lambert arc, Halley's comet from its 2061 perihelion, and the three-body
+figure-eight choreography.
 
 ## The hard system
 
@@ -40,6 +41,13 @@ How it is scored, with the measured values as of 2026-12-18:
   the Sun): Sun + Mercury over 41 orbits, the perihelion advance relative
   to a Newtonian run is **42.983 arcsec/century** against the textbook
   6 pi GM / (c^2 a (1 - e^2)) value of **42.980** (0.005% apart).
+- **Halley's comet, 75 years backwards**: starting from the JPL
+  osculating elements at the 2061-07-28 perihelion, reversing time and
+  integrating with the Sun and eight planets, the comet's previous
+  perihelion comes out on **1986-02-06 at q = 0.587 AU** with the
+  scenario's 2-day step, and on **1986-02-08** with a 1-day step
+  (observed: 1986-02-09, 0.587 AU) — within one to three days after
+  27,566 days, without modelling Halley's outgassing forces.
 - **Energy conservation**, full solar system (Sun + 8 planets, Yoshida,
   dt = 2 d): max relative energy error over **20 simulated years** is
   **3.4e-07** (test bar 1e-6); angular momentum to **2.2e-15**.
@@ -86,12 +94,14 @@ never appears. `orrery`:
 - **`orrery/integrate.py`** - `Simulation` with `leapfrog` (2nd order),
   `yoshida` (4th order) and `yoshida6` (6th order) steppers, O(N^2) pairwise gravity, test particles,
   attractor restriction, `Burn` events, exact-duration runs, energy /
-  momentum / angular-momentum drift, optional 1PN relativity.
+  momentum / angular-momentum drift, optional 1PN relativity, and
+  `reverse()` to run time backwards.
 - **`orrery/scenarios.py`** - `inner`, `solar`, `lagrange` (Sun-Jupiter
   plus Trojans at L4/L5 and two displaced into tadpole librations) and
   `transfer` (Earth->Mars Hohmann with two burns) and `mars2026` (real
   planet positions, Lambert arc from the 2026 window, one vector burn to
-  match Mars) and `figure8` (Chenciner-Montgomery choreography; returns
+  match Mars), `halley` (1P/Halley among the planets from its 2061
+  perihelion) and `figure8` (Chenciner-Montgomery choreography; returns
   to its start to 4e-8 after one period), plus the frame recorder.
 - **CSV export** - `run --csv FILE` writes every recorded state
   (scenario, t, body, x, y, z, vx, vy, vz) at full precision for
@@ -116,7 +126,7 @@ never appears. `orrery`:
 
 ## Usage
 
-Build the committed viewer (all six scenarios, ~4 s):
+Build the committed viewer (all seven scenarios, ~8 s):
 
 ```text
 $ python3 -m orrery run --out orbit.html
@@ -127,8 +137,9 @@ transfer  Earth to Mars Hohmann transfer     1358 steps      1.9 yr  dE/E -8.69e
           burns 2.945 + 2.649 km/s, 258.9-day coast, probe-Mars separation at end 18309 km
 mars2026  Earth to Mars, 2026 window          984 steps      1.3 yr  dE/E -4.80e-12  dL/L 2.0e-15  247 frames  0.0s
           C3 9.17 km2/s2, 292-day coast, arrival burn 2.71 km/s, probe-Mars separation at end 9515 km
+halley    Halley's comet                    13880 steps     76.0 yr  dE/E +1.39e-07  dL/L 9.2e-15  927 frames  3.2s
 figure8   Figure-eight three-body orbit      9489 steps      3.0 T   dE/E +2.16e-14  dL/L 1.2e-14  361 frames  0.4s
-wrote orbit.html (393 KB)
+wrote orbit.html (541 KB)
 ```
 
 Each line reports steps, simulated years, the final relative energy error,
@@ -219,7 +230,7 @@ print(kepler.state_to_elements(probe.pos, probe.vel, bodies.GM_SUN)["a"])
 
 ## Viewing in a browser
 
-`orbit.html` is a single file with the run data embedded (about 393 KB, no
+`orbit.html` is a single file with the run data embedded (about 541 KB, no
 external scripts). From the repo root:
 
 ```sh

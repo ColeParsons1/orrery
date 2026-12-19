@@ -123,7 +123,8 @@ def _kwargs(name, args):
 
 
 def cmd_run(args):
-    names = (["inner", "solar", "lagrange", "transfer", "mars2026", "figure8"]
+    names = (["inner", "solar", "lagrange", "transfer", "mars2026", "halley",
+              "figure8"]
              if args.scenario == "all" else [args.scenario])
     if args.scenario in _FIXED_LENGTH and args.years is not None:
         raise SystemExit("--years does not apply to the %s scenario "

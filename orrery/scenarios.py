@@ -10,6 +10,7 @@ data for the HTML viewer.
   L4 / L5 points; view it in Jupiter's rotating frame to see tadpoles.
 * ``transfer`` - an Earth -> Mars Hohmann transfer flown with two
   impulsive burns (patched-conic: the probe feels only the Sun).
+* ``halley``   - Halley's comet among the planets from its 2061 perihelion.
 * ``figure8``  - three equal masses on the figure-eight choreography.
 * ``mars2026`` - the real 2026 Earth -> Mars window on a Lambert arc
   between actual planet positions.
@@ -202,6 +203,37 @@ def mars2026(depart=datetime(2026, 11, 1), tof=292.0, dt=0.5,
                "c3": c3, "tof_days": tof, "dv2_kms": dv2_kms})
 
 
+# Osculating heliocentric elements of 1P/Halley for its 2061 perihelion
+# (JPL Horizons solution JPL#73, as quoted by Wikipedia): perihelion
+# 2061-07-28 17:20 UT, J2000 ecliptic angles in degrees.
+HALLEY_PERIHELION = datetime(2061, 7, 28, 17, 20)
+HALLEY_ELEMENTS = {"a": 17.737, "e": 0.96658, "inc": 161.96,
+                   "node": 59.396, "argp": 112.05}
+
+
+def halley_body(color="#9fe8ff"):
+    """Halley's comet at its 2061 perihelion (heliocentric state)."""
+    el = HALLEY_ELEMENTS
+    r, v = kepler.elements_to_state(
+        el["a"], el["e"], math.radians(el["inc"]), math.radians(el["node"]),
+        math.radians(el["argp"]), 0.0, B.GM_SUN)
+    return B.Body("Halley", 0.0, r, v, color)
+
+
+def halley(years=76.0, dt=2.0, integrator="yoshida"):
+    """Halley's comet among the eight planets from its 2061 perihelion."""
+    bodies = B.solar_system(HALLEY_PERIHELION, ("Sun",) + B.PLANETS,
+                            barycentric=False) + [halley_body()]
+    B.recentre(bodies)
+    return Scenario(
+        "halley", "Halley's comet",
+        "1P/Halley from its 2061-07-28 perihelion (0.593 AU, retrograde, "
+        "e = 0.967) with the Sun and eight planets, %g years: out past "
+        "Neptune's orbit to aphelion near 35 AU and back." % years,
+        bodies, dt, years * 365.25, 30.0, integrator=integrator,
+        view_au=30.0, notes={"start": HALLEY_PERIHELION.isoformat()})
+
+
 FIGURE8_PERIOD = 6.32591398
 
 
@@ -231,7 +263,7 @@ def figure8(periods=3.0, dt=0.002, integrator="yoshida"):
         notes={"period": FIGURE8_PERIOD})
 
 
-SCENARIOS = {"figure8": figure8, "inner": inner, "solar": solar, "lagrange": lagrange,
+SCENARIOS = {"figure8": figure8, "halley": halley, "inner": inner, "solar": solar, "lagrange": lagrange,
              "transfer": transfer, "mars2026": mars2026}
 
 

@@ -362,5 +362,18 @@ class Simulation:
         n0 = math.sqrt(sum(c * c for c in self.l0)) or 1.0
         return math.sqrt(sum((l1[i] - self.l0[i]) ** 2 for i in range(3))) / n0
 
+    def reverse(self):
+        """Reverse the direction of time by negating every velocity.
+
+        The integrators are time-symmetric, so running forward after
+        ``reverse()`` retraces the past: a run of D days ends at the state
+        D days *before* the start, with velocities negated (call
+        ``reverse()`` again to restore them).  Burns are not reversed.
+        """
+        for b in self.bodies:
+            b.vel = [-c for c in b.vel]
+        self._acc = None
+        return self
+
     def body(self, name):
         return self.bodies[self._index[name]]
