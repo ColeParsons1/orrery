@@ -29,6 +29,17 @@ def _date(text):
     raise argparse.ArgumentTypeError("bad date %r (use YYYY-MM-DD)" % text)
 
 
+def _positive(text):
+    """argparse type: a finite number greater than zero."""
+    try:
+        value = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError("%r is not a number" % text)
+    if not (math.isfinite(value) and value > 0.0):
+        raise argparse.ArgumentTypeError("must be a positive number (got %s)" % text)
+    return value
+
+
 def build_parser():
     p = argparse.ArgumentParser(
         prog="orrery",
@@ -42,9 +53,10 @@ def build_parser():
                    choices=sorted(scenarios.SCENARIOS) + ["all"])
     r.add_argument("--date", type=_date, default=scenarios.DEFAULT_DATE,
                    help="start date for inner/solar (default 2026-12-18)")
-    r.add_argument("--years", type=float, default=None,
-                   help="override the scenario duration")
-    r.add_argument("--dt", type=float, default=None,
+    r.add_argument("--years", type=_positive, default=None,
+                   help="override the scenario duration (not for transfer, "
+                        "whose length follows from the transfer orbit)")
+    r.add_argument("--dt", type=_positive, default=None,
                    help="override the step size in days")
     r.add_argument("--integrator", choices=("yoshida", "leapfrog"),
                    default="yoshida")
@@ -55,8 +67,8 @@ def build_parser():
 
     h = sub.add_parser("hohmann", help="Hohmann transfer between circular "
                                        "heliocentric orbits")
-    h.add_argument("--r1", type=float, default=1.0, help="AU")
-    h.add_argument("--r2", type=float, default=1.523679, help="AU")
+    h.add_argument("--r1", type=_positive, default=1.0, help="AU")
+    h.add_argument("--r2", type=_positive, default=1.523679, help="AU")
     return p
 
 
@@ -74,6 +86,9 @@ def _kwargs(name, args):
 def cmd_run(args):
     names = (["inner", "solar", "lagrange", "transfer"]
              if args.scenario == "all" else [args.scenario])
+    if args.scenario == "transfer" and args.years is not None:
+        raise SystemExit("--years does not apply to the transfer scenario "
+                         "(its length is set by the transfer orbit)")
     runs = []
     for name in names:
         sc = scenarios.build(name, **_kwargs(name, args))
@@ -94,7 +109,10 @@ def cmd_run(args):
                   % (n["dv1_kms"], n["dv2_kms"], n["t_transfer_days"],
                      miss * B.AU_KM))
         runs.append(res)
-    size = viewer.write_html(args.out, runs)
+    try:
+        size = viewer.write_html(args.out, runs)
+    except OSError as exc:
+        raise SystemExit("cannot write %s: %s" % (args.out, exc.strerror))
     print("wrote %s (%.0f KB)" % (args.out, size / 1024.0))
     return 0
 
@@ -108,6 +126,9 @@ def cmd_list(_args):
 
 def cmd_state(args):
     print("Heliocentric ecliptic J2000 positions on %s" % args.date.date())
+    if not 1800 <= args.date.year <= 2050:
+        print("note: the embedded elements are fitted for 1800-2050; "
+              "expect larger errors in %d" % args.date.year)
     print("%-8s %10s %10s %10s %9s %8s"
           % ("body", "x AU", "y AU", "z AU", "r AU", "lon deg"))
     for name in B.PLANETS:

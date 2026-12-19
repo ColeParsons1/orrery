@@ -51,6 +51,33 @@ class TestCLI(unittest.TestCase):
         self.assertIn("Neptune", text)
         self.assertIn("Moon is", text)
 
+    def test_bad_numbers_rejected_with_usage_errors(self):
+        for argv in (["run", "--dt", "-1"], ["run", "--dt", "0"],
+                     ["run", "--years", "-2"], ["run", "--years", "nan"],
+                     ["hohmann", "--r1", "0"], ["hohmann", "--r2", "-1.5"]):
+            with self.subTest(argv=argv):
+                err = io.StringIO()
+                with self.assertRaises(SystemExit) as ctx:
+                    with contextlib.redirect_stderr(err):
+                        cli.main(argv)
+                self.assertEqual(ctx.exception.code, 2)
+                self.assertIn("positive", err.getvalue())
+
+    def test_years_with_transfer_and_bad_out_path(self):
+        with self.assertRaises(SystemExit) as ctx:
+            cli.main(["run", "--scenario", "transfer", "--years", "5"])
+        self.assertIn("does not apply", str(ctx.exception.code))
+        with self.assertRaises(SystemExit) as ctx:
+            with contextlib.redirect_stdout(io.StringIO()):
+                cli.main(["run", "--scenario", "transfer",
+                          "--out", "/nonexistent-dir/x.html"])
+        self.assertIn("cannot write", str(ctx.exception.code))
+
+    def test_state_warns_outside_fit_range(self):
+        self.assertIn("fitted for 1800-2050",
+                      self._run(["state", "--date", "1700-01-01"]))
+        self.assertNotIn("fitted", self._run(["state", "--date", "2026-12-18"]))
+
 
 if __name__ == "__main__":
     unittest.main()
