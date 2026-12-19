@@ -174,6 +174,29 @@ class TestMechanics(unittest.TestCase):
             Simulation([], 0.0)
 
 
+class TestDegenerateSystems(unittest.TestCase):
+    def test_energy_error_with_zero_starting_energy(self):
+        # A star at rest plus test particles: E0 == 0 used to divide by zero
+        # (scenarios.run records energy_error every frame).
+        sun = Body("Sun", GM_SUN, [0, 0, 0], [0, 0, 0])
+        probe = Body("Probe", 0.0, [1, 0, 0], [0, math.sqrt(GM_SUN), 0])
+        sim = Simulation([sun, probe], 1.0)
+        sim.run(30.0)
+        self.assertEqual(sim.energy_error(), 0.0)
+        self.assertEqual(sim.angular_momentum_error(), 0.0)
+
+    def test_coincident_bodies_rejected(self):
+        a = Body("A", GM_SUN, [1, 0, 0], [0, 0, 0])
+        b = Body("B", 0.0, [1, 0, 0], [0, 0.01, 0])
+        with self.assertRaises(ValueError) as ctx:
+            Simulation([a, b], 1.0)
+        self.assertIn("same position", str(ctx.exception))
+        # Two test particles may share a position: neither exerts force.
+        c = Body("C", 0.0, [1, 0, 0], [0, 0.02, 0])
+        sun = Body("Sun", GM_SUN, [0, 0, 0], [0, 0, 0])
+        Simulation([sun, b, c], 1.0).run(5.0)
+
+
 class TestBurnValidation(unittest.TestCase):
     def pair(self):
         sun = Body("Sun", GM_SUN, [0, 0, 0], [0, 0, 0])

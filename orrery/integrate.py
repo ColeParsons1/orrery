@@ -115,6 +115,16 @@ class Simulation:
         for burn in self.burns:
             self._check_burn(burn)
         self._massive = [i for i, b in enumerate(bodies) if b.gm != 0.0]
+        for i in self._massive:
+            for j, other in enumerate(bodies):
+                if j == i or bodies[i].pos != other.pos:
+                    continue
+                # A restricted test particle ignores bodies outside its set.
+                if other.gm == 0.0 and i not in self.attractors.get(j, [i]):
+                    continue
+                raise ValueError("%r and %r start at the same position; "
+                                 "their mutual force would be infinite"
+                                 % (bodies[i].name, other.name))
         self._acc = None
         self.e0 = total_energy(bodies)
         self.p0 = linear_momentum(bodies)
@@ -267,8 +277,14 @@ class Simulation:
 
     # -- diagnostics ------------------------------------------------------
     def energy_error(self):
-        """Relative energy change since the start."""
-        return (total_energy(self.bodies) - self.e0) / abs(self.e0)
+        """Relative energy change since the start.
+
+        When the starting energy is exactly zero (e.g. a lone star at rest
+        with test particles, which carry no energy) the absolute change is
+        returned instead, since a relative change is undefined.
+        """
+        change = total_energy(self.bodies) - self.e0
+        return change / abs(self.e0) if self.e0 != 0.0 else change
 
     def momentum_error(self):
         p = linear_momentum(self.bodies)
