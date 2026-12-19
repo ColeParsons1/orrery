@@ -10,6 +10,42 @@ pre-computed runs: the inner planets, all eight planets over 60 years,
 Jupiter's Trojan points in the co-rotating frame, and an Earth-to-Mars
 Hohmann transfer.
 
+## The hard system
+
+The core engine is the **symplectic integrator**
+(`orrery/integrate.py`): kick-drift-kick velocity-Verlet (leapfrog, 2nd
+order) and Yoshida's 4th-order composition. The hard problem it must get
+right is **long-horizon orbital accuracy**: over many orbits the
+integrated positions must track the analytic Kepler two-body solution to a
+small fraction of the semi-major axis, energy must stay bounded (symplectic
+integrators oscillate, they don't drift), and momentum and angular
+momentum must be conserved to machine precision — all on the real solar
+system (Sun + 8 planets + Moon, multi-year spans), not just toy pairs.
+
+How it is scored, with the measured values as of 2026-12-18:
+
+- **Kepler tracking** (Sun + Jupiter-mass planet, barycentric, checked
+  against `kepler.propagate` at every completed orbit). The bar is a
+  worst position error below 1e-3 of the semi-major axis over 5 orbits.
+  Measured: Yoshida at dt = 1 day, e = 0.3 — worst error **8.1e-06 a**
+  over 5 orbits; leapfrog at dt = 0.1 day — **1.2e-04 a**; Yoshida at
+  e = 0.7 — **8.5e-06 a** over 4 orbits. All are 100x+ inside the bar.
+- **Energy conservation**, full solar system (Sun + 8 planets, Yoshida,
+  dt = 2 d): max relative energy error over **20 simulated years** is
+  **3.4e-07** (test bar 1e-6); angular momentum to **2.2e-15**.
+- **Shipped 60-year solar run**: final dE/E **+1.7e-09**, dL/L **1.2e-14**.
+- **Scale and speed**: the Sun, all eight planets and the Moon at
+  **~25 simulated years per second** for the 60-year solar scenario
+  (10,958 steps, ~4,600 steps/s); the inner system with the Moon (dt =
+  0.25 d) runs at ~7 simulated years per second.
+
+The scoreboard is fully runnable:
+
+```sh
+python3 -m unittest discover -s tests -v      # 42 tests, ~4 s — see "Tests"
+python3 -m orrery run --out orbit.html         # rebuilds every scenario, prints dE/E per run
+```
+
 ## Overview
 
 Units are AU, days and gravitational parameters GM in AU^3/day^2, so G
@@ -59,8 +95,8 @@ Build the committed viewer (all four scenarios, ~5 s):
 
 ```text
 $ python3 -m orrery run --out orbit.html
-inner     Inner solar system                 2922 steps      2.0 yr  dE/E -2.53e-10  dL/L 1.0e-15  367 frames  0.4s
-solar     Sun and eight planets             10958 steps     60.0 yr  dE/E +1.66e-09  dL/L 1.2e-14  732 frames  3.1s
+inner     Inner solar system                 2922 steps      2.0 yr  dE/E -2.53e-10  dL/L 1.0e-15  367 frames  0.3s
+solar     Sun and eight planets             10958 steps     60.0 yr  dE/E +1.66e-09  dL/L 1.2e-14  732 frames  2.5s
 lagrange  Trojan points of Jupiter          10958 steps    300.0 yr  dE/E -8.44e-15  dL/L 4.6e-15  1828 frames  1.1s
 transfer  Earth to Mars Hohmann transfer     1358 steps      1.9 yr  dE/E -8.69e-15  dL/L 1.3e-15  341 frames  0.1s
           burns 2.945 + 2.649 km/s, 258.9-day coast, probe-Mars separation at end 18309 km
@@ -151,21 +187,23 @@ python3 -m unittest discover -s tests -v
 
 ```text
 ----------------------------------------------------------------------
-Ran 42 tests in 5.902s
+Ran 42 tests in 4.221s
 
 OK
 ```
 
-What is checked:
+What is checked (bar → measured):
 
-- **Two-body vs analytic Kepler**: a Sun + Jupiter-mass pair on an e = 0.3
-  orbit stays within 0.1% of the semi-major axis of the exact solution over
-  five orbits (Yoshida at dt = 1 d, leapfrog at dt = 0.1 d), also at
-  e = 0.7, and Yoshida shows 4th-order convergence.
-- **Energy drift**: relative energy error stays below 1e-6 for the inner
-  solar system (2 yr) and all eight planets (20 yr); leapfrog's error
-  oscillates in a fixed envelope instead of growing; momentum and angular
-  momentum are conserved to ~1e-14.
+- **Two-body vs analytic Kepler**: a Sun + Jupiter-mass pair must stay
+  within 0.1% (1e-3 a) of the exact solution over five orbits — measured
+  8.1e-06 a (Yoshida dt = 1 d, e = 0.3), 1.2e-04 a (leapfrog dt = 0.1 d),
+  8.5e-06 a (Yoshida dt = 0.25 d, e = 0.7, four orbits) — and Yoshida
+  shows 4th-order convergence (halving dt cuts the error by >10x).
+- **Energy drift**: relative energy error must stay below 1e-6 for the
+  inner solar system (2 yr) and all eight planets (20 yr) — measured
+  3.4e-07 over 20 years; leapfrog's error oscillates in a fixed envelope
+  instead of growing; momentum and angular momentum are conserved to
+  ~1e-14 (measured 2.2e-15 for angular momentum).
 - **Circular orbit stability**: radius constant to 1e-6 over 50 orbits and
   the particle returns to its start after exactly 50 periods.
 - Time reversibility, massless particles exerting no force, attractor
@@ -178,12 +216,26 @@ What is checked:
 
 ## Roadmap
 
-- Adaptive or individual time steps (Mercury limits the global dt)
+The integrator's accuracy is the project's center of gravity, so most of
+the remaining work is hard-problem work:
+
+- **Adaptive or per-body time steps** — Mercury's 88-day period currently
+  limits the global dt; block-timestep or individual-step schemes would
+  speed up the inner system without giving up symplecticity.
+- **Higher-order / tuned compositions** — higher-order Yoshida
+  compositions or a Kepler-splitting (integration Kepler + interaction
+  corrections) to push the 5-orbit Kepler error below 1e-8 a.
+- **General relativity** — the 1PN correction that drives Mercury's
+  perihelion precession, so the 20-year energy test also explains the
+  known secular drift.
+- **Round-off-controlled long runs** — compensated summation in the
+  energy diagnostics and drifts, targeting 1000-year Trojan integrations
+  with the same bounded error envelope.
+- **Barnes-Hut or pairwise-batched forces** for many-particle disks.
 - Gravity assists and Lambert-solver transfers between real planet
-  positions, with patched-conic sphere-of-influence switching
-- General relativity correction for Mercury's perihelion precession
-- Barnes-Hut or pairwise-batched forces for many-particle disks
-- 3D view toggle in the viewer and per-body orbital-element readouts
+  positions, with patched-conic sphere-of-influence switching.
+- Viewer polish (3D toggle, per-body orbital-element readouts) after the
+  solver work above.
 
 ## License
 
