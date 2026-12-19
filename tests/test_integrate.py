@@ -228,6 +228,24 @@ def rel_state(sun, body):
             [body.vel[i] - sun.vel[i] for i in range(3)])
 
 
+class TestWatch(unittest.TestCase):
+    def test_closest_approach_of_circular_pair(self):
+        # Two test particles on the same circular orbit, half a turn apart,
+        # stay one diameter apart; a third on a smaller orbit laps one.
+        sun = Body("Sun", GM_SUN, [0, 0, 0], [0, 0, 0])
+        v = math.sqrt(GM_SUN)
+        a = Body("A", 0.0, [1, 0, 0], [0, v, 0])
+        b = Body("B", 0.0, [-1, 0, 0], [0, -v, 0])
+        c = Body("C", 0.0, [0, 0.8, 0], [-math.sqrt(GM_SUN / 0.8), 0, 0])
+        sim = Simulation([sun, a, b, c], 0.5).watch("A", "B").watch("A", "C")
+        sim.run(800.0)
+        d, _t = sim.closest_approach("A", "B")
+        self.assertAlmostEqual(d, 2.0, places=6)
+        d, t = sim.closest_approach("A", "C")
+        self.assertAlmostEqual(d, 0.2, delta=0.002)   # same longitude, r 1 vs 0.8
+        self.assertGreater(t, 0.0)
+
+
 class TestDegenerateSystems(unittest.TestCase):
     def test_energy_error_with_zero_starting_energy(self):
         # A star at rest plus test particles: E0 == 0 used to divide by zero

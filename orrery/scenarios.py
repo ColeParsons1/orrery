@@ -47,6 +47,7 @@ class Scenario:
         self.view_au = view_au      # suggested half-width of the view
         self.notes = notes or {}
         self.relativity = False     # 1PN correction from the Sun (opt-in)
+        self.watch = []             # (body, body) pairs: closest approaches
 
     def simulation(self):
         """A fresh Simulation on copies of the starting bodies and burns.
@@ -59,9 +60,12 @@ class Scenario:
         burns = [Burn(bn.t, bn.body, list(bn.dv) if bn.mode == "vector"
                       else bn.dv, mode=bn.mode, label=bn.label)
                  for bn in self.burns]
-        return Simulation(bodies, self.dt, self.integrator,
-                          attractors=self.attractors, burns=burns,
-                          relativity=self.relativity)
+        sim = Simulation(bodies, self.dt, self.integrator,
+                         attractors=self.attractors, burns=burns,
+                         relativity=self.relativity)
+        for a, b in self.watch:
+            sim.watch(a, b)
+        return sim
 
 
 def inner(date=DEFAULT_DATE, years=2.0, dt=0.25, integrator="yoshida"):
@@ -191,7 +195,7 @@ def mars2026(depart=datetime(2026, 11, 1), tof=292.0, dt=0.5,
     dv2 = [vm2[i] - v2[i] for i in range(3)]
     dv2_kms = math.sqrt(sum(c * c for c in dv2)) * transfers.KMS
     burns = [Burn(tof, "Probe", dv2, mode="vector", label="match Mars velocity")]
-    return Scenario(
+    sc = Scenario(
         "mars2026", "Earth to Mars, 2026 window",
         "Real planet positions: launch %s with C3 %.1f km^2/s^2 on the "
         "Lambert arc, arrive %s after %.0f days and match Mars's velocity "
@@ -201,6 +205,8 @@ def mars2026(depart=datetime(2026, 11, 1), tof=292.0, dt=0.5,
         attractors={3: [0]}, burns=burns, view_au=1.8,
         notes={"start": depart.isoformat(), "arrive": arrive.isoformat(),
                "c3": c3, "tof_days": tof, "dv2_kms": dv2_kms})
+    sc.watch = [("Probe", "Mars")]
+    return sc
 
 
 # Osculating heliocentric elements of 1P/Halley for its 2061 perihelion
@@ -225,13 +231,15 @@ def halley(years=76.0, dt=2.0, integrator="yoshida"):
     bodies = B.solar_system(HALLEY_PERIHELION, ("Sun",) + B.PLANETS,
                             barycentric=False) + [halley_body()]
     B.recentre(bodies)
-    return Scenario(
+    sc = Scenario(
         "halley", "Halley's comet",
         "1P/Halley from its 2061-07-28 perihelion (0.593 AU, retrograde, "
         "e = 0.967) with the Sun and eight planets, %g years: out past "
         "Neptune's orbit to aphelion near 35 AU and back." % years,
         bodies, dt, years * 365.25, 30.0, integrator=integrator,
         view_au=30.0, notes={"start": HALLEY_PERIHELION.isoformat()})
+    sc.watch = [("Halley", "Earth"), ("Halley", "Venus")]
+    return sc
 
 
 FIGURE8_PERIOD = 6.32591398
@@ -315,6 +323,9 @@ def run(scenario, scale=1e5):
         "frames": frames,
         "energy": energy,
         "stats": {
+            "closest": [{"a": sim.bodies[a].name, "b": sim.bodies[b].name,
+                         "au": d, "t": round(t, 4)}
+                        for (a, b), (d, t) in sim._watches.items()],
             "steps": sim.steps,
             "days": round(sim.t, 3),
             "energy_drift": sim.energy_error(),

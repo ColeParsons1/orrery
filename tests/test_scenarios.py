@@ -99,6 +99,21 @@ class TestHalley(unittest.TestCase):
         self.assertLess(abs((when - datetime(1986, 2, 9)).days), 5, when)
         self.assertAlmostEqual(best_d, 0.587, delta=0.005)
 
+    def test_2061_close_approaches(self):
+        # Published (JPL via Wikipedia): Earth approach one day after the
+        # 2061-07-28 perihelion; Venus passes within 0.0543 AU on 2061-08-20.
+        from datetime import timedelta
+        sc = scenarios.build("halley", years=0.3, dt=0.25)
+        sim = sc.simulation()
+        sim.run(sc.duration)
+        d, t = sim.closest_approach("Halley", "Venus")
+        self.assertAlmostEqual(d, 0.0543, delta=0.0005)
+        when = scenarios.HALLEY_PERIHELION + timedelta(days=t)
+        self.assertEqual(when.strftime("%Y-%m-%d"), "2061-08-20")
+        _d, t = sim.closest_approach("Halley", "Earth")
+        when = scenarios.HALLEY_PERIHELION + timedelta(days=t)
+        self.assertEqual(when.strftime("%Y-%m-%d"), "2061-07-29")
+
     def test_reverse_retraces_a_run(self):
         sim = scenarios.build("figure8").simulation()
         start = [list(b.pos) for b in sim.bodies]

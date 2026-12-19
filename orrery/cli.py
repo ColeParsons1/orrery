@@ -13,7 +13,7 @@ import argparse
 import math
 import sys
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from . import bodies as B
 from . import kepler, scenarios, transfers, viewer
@@ -145,6 +145,14 @@ def cmd_run(args):
                  "T " if name == "figure8" else "yr",
                  st["energy_drift"], st["angular_momentum_drift"],
                  len(res["frames"]), time.time() - t0))
+        for c in st["closest"]:
+            when = ("day %.1f" % c["t"]) if not sc.notes.get("start") else (
+                datetime.fromisoformat(sc.notes["start"])
+                + timedelta(days=c["t"])).strftime("%Y-%m-%d %H:%M")
+            dist = ("%.4f AU" % c["au"] if c["au"] >= 0.01
+                    else "%.0f km" % (c["au"] * B.AU_KM))
+            print("          closest %s-%s: %s at %s (sampled every step)"
+                  % (c["a"], c["b"], dist, when))
         if name == "mars2026":
             sim = res["_sim"]
             n = res["notes"]

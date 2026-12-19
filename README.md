@@ -48,6 +48,10 @@ How it is scored, with the measured values as of 2026-12-18:
   scenario's 2-day step, and on **1986-02-08** with a 1-day step
   (observed: 1986-02-09, 0.587 AU) — within one to three days after
   27,566 days, without modelling Halley's outgassing forces.
+- **Halley in 2061**: with 0.25-day steps from perihelion, the closest
+  approach to Venus comes out at **0.0544 AU on 2061-08-20** (published
+  0.0543 AU, same day) and to Earth on **2061-07-29**, one day after
+  perihelion as published.
 - **Energy conservation**, full solar system (Sun + 8 planets, Yoshida,
   dt = 2 d): max relative energy error over **20 simulated years** is
   **3.4e-07** (test bar 1e-6); angular momentum to **2.2e-15**.
@@ -95,7 +99,8 @@ never appears. `orrery`:
   `yoshida` (4th order) and `yoshida6` (6th order) steppers, O(N^2) pairwise gravity, test particles,
   attractor restriction, `Burn` events, exact-duration runs, energy /
   momentum / angular-momentum drift, optional 1PN relativity, and
-  `reverse()` to run time backwards.
+  `reverse()` to run time backwards, and `watch(a, b)` /
+  `closest_approach(a, b)` to track the closest approach of any pair.
 - **`orrery/scenarios.py`** - `inner`, `solar`, `lagrange` (Sun-Jupiter
   plus Trojans at L4/L5 and two displaced into tadpole librations) and
   `transfer` (Earth->Mars Hohmann with two burns) and `mars2026` (real
@@ -131,19 +136,25 @@ Build the committed viewer (all seven scenarios, ~8 s):
 ```text
 $ python3 -m orrery run --out orbit.html
 inner     Inner solar system                 2922 steps      2.0 yr  dE/E -2.53e-10  dL/L 1.0e-15  367 frames  0.3s
-solar     Sun and eight planets             10958 steps     60.0 yr  dE/E +1.66e-09  dL/L 1.2e-14  732 frames  2.5s
-lagrange  Trojan points of Jupiter          10958 steps    300.0 yr  dE/E -8.44e-15  dL/L 4.6e-15  1828 frames  1.1s
+solar     Sun and eight planets             10958 steps     60.0 yr  dE/E +1.66e-09  dL/L 1.2e-14  732 frames  2.3s
+lagrange  Trojan points of Jupiter          10958 steps    300.0 yr  dE/E -8.44e-15  dL/L 4.6e-15  1828 frames  0.8s
 transfer  Earth to Mars Hohmann transfer     1358 steps      1.9 yr  dE/E -8.69e-15  dL/L 1.3e-15  341 frames  0.1s
           burns 2.945 + 2.649 km/s, 258.9-day coast, probe-Mars separation at end 18309 km
-mars2026  Earth to Mars, 2026 window          984 steps      1.3 yr  dE/E -4.80e-12  dL/L 2.0e-15  247 frames  0.0s
+mars2026  Earth to Mars, 2026 window          984 steps      1.3 yr  dE/E -4.80e-12  dL/L 2.0e-15  247 frames  0.1s
+          closest Probe-Mars: 3598 km at 2027-12-02 12:00 (sampled every step)
           C3 9.17 km2/s2, 292-day coast, arrival burn 2.71 km/s, probe-Mars separation at end 9515 km
-halley    Halley's comet                    13880 steps     76.0 yr  dE/E +1.39e-07  dL/L 9.2e-15  927 frames  3.2s
+halley    Halley's comet                    13880 steps     76.0 yr  dE/E +1.39e-07  dL/L 9.2e-15  927 frames  3.4s
+          closest Halley-Earth: 0.0784 AU at 2134-05-09 17:20 (sampled every step)
+          closest Halley-Venus: 0.0585 AU at 2061-08-19 17:20 (sampled every step)
 figure8   Figure-eight three-body orbit      9489 steps      3.0 T   dE/E +2.16e-14  dL/L 1.2e-14  361 frames  0.4s
 wrote orbit.html (541 KB)
 ```
 
 Each line reports steps, simulated years, the final relative energy error,
-the angular-momentum error and the frame count. `figure8` is in
+the angular-momentum error and the frame count. Scenarios with watched
+pairs also print their closest approach, checked after every step (so
+to the scenario's step size: with `--dt 0.25`, Halley passes Venus at
+0.0544 AU on 2061-08-20, matching the published 0.0543 AU). `figure8` is in
 dimensionless units (G = m = 1), so its span is in orbital periods (T);
 with `--scenario figure8`, `--years` counts periods and `--dt` is in those
 units, while `--scenario all` leaves it at its own defaults.

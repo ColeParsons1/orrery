@@ -159,6 +159,7 @@ class Simulation:
                                  "their mutual force would be infinite"
                                  % (bodies[i].name, other.name))
         self._acc = None
+        self._watches = {}
         self.e0 = total_energy(bodies)
         self.p0 = linear_momentum(bodies)
         self.l0 = angular_momentum(bodies)
@@ -314,6 +315,10 @@ class Simulation:
         self._step(h)
         self.t += h
         self.steps += 1
+        for pair, best in self._watches.items():
+            d = self._distance(*pair)
+            if d < best[0]:
+                best[0], best[1] = d, self.t
         self._apply_due_burns()
 
     def run(self, duration, record_every=None, callback=None):
@@ -361,6 +366,30 @@ class Simulation:
         l1 = angular_momentum(self.bodies)
         n0 = math.sqrt(sum(c * c for c in self.l0)) or 1.0
         return math.sqrt(sum((l1[i] - self.l0[i]) ** 2 for i in range(3))) / n0
+
+    def watch(self, a, b):
+        """Track the closest approach between bodies ``a`` and ``b``.
+
+        Checked after every step (including shortened ones); read the
+        result with :meth:`closest_approach`.  Returns ``self``.
+        """
+        ia = a if isinstance(a, int) else self._index[a]
+        ib = b if isinstance(b, int) else self._index[b]
+        d = self._distance(ia, ib)
+        self._watches[(ia, ib)] = [d, self.t]
+        return self
+
+    def _distance(self, ia, ib):
+        pa, pb = self.bodies[ia].pos, self.bodies[ib].pos
+        return math.sqrt((pa[0] - pb[0]) ** 2 + (pa[1] - pb[1]) ** 2
+                         + (pa[2] - pb[2]) ** 2)
+
+    def closest_approach(self, a, b):
+        """``(distance, time)`` of the closest approach seen so far."""
+        ia = a if isinstance(a, int) else self._index[a]
+        ib = b if isinstance(b, int) else self._index[b]
+        d, t = self._watches[(ia, ib)]
+        return d, t
 
     def reverse(self):
         """Reverse the direction of time by negating every velocity.
