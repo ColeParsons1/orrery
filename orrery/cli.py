@@ -53,7 +53,8 @@ def build_parser():
     r.add_argument("--scenario", default="all",
                    choices=sorted(scenarios.SCENARIOS) + ["all"])
     r.add_argument("--date", type=_date, default=scenarios.DEFAULT_DATE,
-                   help="start date for inner/solar (default 2026-12-18)")
+                   help="start date for inner/solar, or the departure date "
+                        "for mars2026 (default 2026-12-18 / 2026-11-01)")
     r.add_argument("--years", type=_positive, default=None,
                    help="override the scenario duration (not for transfer, "
                         "whose length follows from the transfer orbit)")
@@ -91,23 +92,29 @@ def build_parser():
     return p
 
 
+_FIXED_LENGTH = ("transfer", "mars2026")
+
+
 def _kwargs(name, args):
     kw = {"integrator": args.integrator}
     if args.dt is not None:
         kw["dt"] = args.dt
     if name in ("inner", "solar"):
         kw["date"] = args.date
-    if args.years is not None and name != "transfer":
+    if name == "mars2026" and args.date != scenarios.DEFAULT_DATE:
+        kw["depart"] = args.date
+    if args.years is not None and name not in _FIXED_LENGTH:
         kw["years"] = args.years
     return kw
 
 
 def cmd_run(args):
-    names = (["inner", "solar", "lagrange", "transfer"]
+    names = (["inner", "solar", "lagrange", "transfer", "mars2026"]
              if args.scenario == "all" else [args.scenario])
-    if args.scenario == "transfer" and args.years is not None:
-        raise SystemExit("--years does not apply to the transfer scenario "
-                         "(its length is set by the transfer orbit)")
+    if args.scenario in _FIXED_LENGTH and args.years is not None:
+        raise SystemExit("--years does not apply to the %s scenario "
+                         "(its length is set by the transfer orbit)"
+                         % args.scenario)
     runs = []
     for name in names:
         sc = scenarios.build(name, **_kwargs(name, args))
@@ -120,6 +127,14 @@ def cmd_run(args):
               % (name, sc.title, st["steps"], st["days"] / 365.25,
                  st["energy_drift"], st["angular_momentum_drift"],
                  len(res["frames"]), time.time() - t0))
+        if name == "mars2026":
+            sim = res["_sim"]
+            n = res["notes"]
+            print("          C3 %.2f km2/s2, %.0f-day coast, arrival burn %.2f "
+                  "km/s, probe-Mars separation at end %.0f km"
+                  % (n["c3"], n["tof_days"], n["dv2_kms"],
+                     math.dist(sim.body("Probe").pos, sim.body("Mars").pos)
+                     * B.AU_KM))
         if name == "transfer":
             sim = res["_sim"]
             miss = math.dist(sim.body("Probe").pos, sim.body("Mars").pos)

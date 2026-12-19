@@ -79,6 +79,28 @@ class TestRunRecorder(unittest.TestCase):
             scenarios.build("warp")
 
 
+class TestMars2026(unittest.TestCase):
+    def test_lambert_arc_meets_mars_in_the_n_body_run(self):
+        sc = scenarios.build("mars2026")
+        self.assertAlmostEqual(sc.notes["c3"], 9.17, delta=0.05)
+        sim = sc.simulation()
+        sim.run(sc.notes["tof_days"])
+        probe, mars = sim.body("Probe"), sim.body("Mars")
+        # Mars is integrated with mutual gravity, so it drifts slightly from
+        # the Kepler ellipse the Lambert solve aimed at: < 50,000 km.
+        self.assertLess(math.dist(probe.pos, mars.pos) * 149597870.7, 50000.0)
+        self.assertEqual(sim.burns[0].applied_at, sc.notes["tof_days"])
+        rel_v = math.dist(probe.vel, mars.vel) * 149597870.7 / 86400.0
+        self.assertLess(rel_v, 0.05)    # matched to Mars within 50 m/s
+        sim.run(sc.duration - sim.t)
+        self.assertLess(math.dist(probe.pos, mars.pos) * 149597870.7, 50000.0)
+
+    def test_other_departure_date(self):
+        from datetime import datetime
+        sc = scenarios.build("mars2026", depart=datetime(2026, 11, 20), tof=280.0)
+        self.assertIn("2026-11-20", sc.description)
+
+
 class TestRepeatRuns(unittest.TestCase):
     def test_running_a_scenario_twice_gives_identical_results(self):
         # Simulation used to integrate the scenario's own Body objects and

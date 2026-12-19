@@ -5,10 +5,11 @@ system from embedded orbital elements, Lagrange-point dynamics and
 impulsive-burn transfers, with a self-contained HTML canvas playback.
 Pure Python 3, standard library only.
 
-Open [`orbit.html`](orbit.html) (see *Viewing in a browser*) to watch four
+Open [`orbit.html`](orbit.html) (see *Viewing in a browser*) to watch five
 pre-computed runs: the inner planets, all eight planets over 60 years,
-Jupiter's Trojan points in the co-rotating frame, and an Earth-to-Mars
-Hohmann transfer.
+Jupiter's Trojan points in the co-rotating frame, an idealised
+Earth-to-Mars Hohmann transfer, and the real 2026 Mars window flown on a
+Lambert arc.
 
 ## The hard system
 
@@ -88,7 +89,9 @@ never appears. `orrery`:
   momentum / angular-momentum drift, optional 1PN relativity.
 - **`orrery/scenarios.py`** - `inner`, `solar`, `lagrange` (Sun-Jupiter
   plus Trojans at L4/L5 and two displaced into tadpole librations) and
-  `transfer` (Earth->Mars Hohmann with two burns), plus the frame recorder.
+  `transfer` (Earth->Mars Hohmann with two burns) and `mars2026` (real
+  planet positions, Lambert arc from the 2026 window, one vector burn to
+  match Mars), plus the frame recorder.
 - **`orrery/viewer.py`** - `orbit.html`: play/pause, speed, scrubber,
   trails with selectable length, zoom slider + mouse-wheel zoom with an AU
   scale bar, drag to pan, centre on any body, inertial or co-rotating
@@ -106,7 +109,7 @@ never appears. `orrery`:
 
 ## Usage
 
-Build the committed viewer (all four scenarios, ~5 s):
+Build the committed viewer (all five scenarios, ~4 s):
 
 ```text
 $ python3 -m orrery run --out orbit.html
@@ -115,7 +118,9 @@ solar     Sun and eight planets             10958 steps     60.0 yr  dE/E +1.66e
 lagrange  Trojan points of Jupiter          10958 steps    300.0 yr  dE/E -8.44e-15  dL/L 4.6e-15  1828 frames  1.1s
 transfer  Earth to Mars Hohmann transfer     1358 steps      1.9 yr  dE/E -8.69e-15  dL/L 1.3e-15  341 frames  0.1s
           burns 2.945 + 2.649 km/s, 258.9-day coast, probe-Mars separation at end 18309 km
-wrote orbit.html (355 KB)
+mars2026  Earth to Mars, 2026 window          984 steps      1.3 yr  dE/E -4.80e-12  dL/L 2.0e-15  247 frames  0.0s
+          C3 9.17 km2/s2, 292-day coast, arrival burn 2.71 km/s, probe-Mars separation at end 9515 km
+wrote orbit.html (372 KB)
 ```
 
 Each line reports steps, simulated years, the final relative energy error,
@@ -202,7 +207,7 @@ print(kepler.state_to_elements(probe.pos, probe.vel, bodies.GM_SUN)["a"])
 
 ## Viewing in a browser
 
-`orbit.html` is a single file with the run data embedded (about 355 KB, no
+`orbit.html` is a single file with the run data embedded (about 372 KB, no
 external scripts). From the repo root:
 
 ```sh

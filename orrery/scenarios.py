@@ -10,10 +10,12 @@ data for the HTML viewer.
   L4 / L5 points; view it in Jupiter's rotating frame to see tadpoles.
 * ``transfer`` - an Earth -> Mars Hohmann transfer flown with two
   impulsive burns (patched-conic: the probe feels only the Sun).
+* ``mars2026`` - the real 2026 Earth -> Mars window on a Lambert arc
+  between actual planet positions.
 """
 
 import math
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from . import bodies as B
 from . import kepler
@@ -162,8 +164,44 @@ def transfer(dt=0.5, integrator="yoshida", extra_days=420.0):
                "phase_deg": math.degrees(ph)})
 
 
+def mars2026(depart=datetime(2026, 11, 1), tof=292.0, dt=0.5,
+             integrator="yoshida", extra_days=200.0):
+    """The real 2026 Earth -> Mars window, flown on a Lambert transfer.
+
+    Earth and Mars start from their actual positions on the departure
+    date; the probe leaves Earth on the Lambert arc that reaches Mars's
+    position ``tof`` days later and matches Mars's velocity there with a
+    single vector burn.  The defaults are the lowest-C3 cell of
+    ``orrery window`` for 2026.
+    """
+    from . import transfers
+    gs = B.GM_SUN
+    arrive = depart + timedelta(days=tof)
+    r1, ve = B.planet_heliocentric("Earth", depart)
+    r2, vm2 = B.planet_heliocentric("Mars", arrive)
+    v1, v2 = kepler.lambert(r1, r2, tof, gs)
+    names = ("Sun", "Earth", "Mars")
+    planets = B.solar_system(depart, names, barycentric=False)
+    probe = B.Body("Probe", 0.0, list(r1), list(v1), "#ffffff")
+    bodies = planets + [probe]
+    c3 = sum((a - b) ** 2 for a, b in zip(v1, ve)) * transfers.KMS ** 2
+    dv2 = [vm2[i] - v2[i] for i in range(3)]
+    dv2_kms = math.sqrt(sum(c * c for c in dv2)) * transfers.KMS
+    burns = [Burn(tof, "Probe", dv2, mode="vector", label="match Mars velocity")]
+    return Scenario(
+        "mars2026", "Earth to Mars, 2026 window",
+        "Real planet positions: launch %s with C3 %.1f km^2/s^2 on the "
+        "Lambert arc, arrive %s after %.0f days and match Mars's velocity "
+        "with a %.2f km/s burn (the probe feels only the Sun)."
+        % (depart.date(), c3, arrive.date(), tof, dv2_kms),
+        bodies, dt, tof + extra_days, 2.0, integrator=integrator,
+        attractors={3: [0]}, burns=burns, view_au=1.8,
+        notes={"start": depart.isoformat(), "arrive": arrive.isoformat(),
+               "c3": c3, "tof_days": tof, "dv2_kms": dv2_kms})
+
+
 SCENARIOS = {"inner": inner, "solar": solar, "lagrange": lagrange,
-             "transfer": transfer}
+             "transfer": transfer, "mars2026": mars2026}
 
 
 def build(name, **kwargs):
