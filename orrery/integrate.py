@@ -57,6 +57,9 @@ _Y6C, _Y6D = _drift_kick_coefficients(_Y6)
 
 INTEGRATORS = ("leapfrog", "yoshida", "yoshida6")
 
+# Speed of light in AU/day (299792.458 km/s, IAU 2012 au).
+C_AU_PER_DAY = 299792.458 * 86400.0 / 149597870.7
+
 
 class Burn:
     """An impulsive velocity change.
@@ -126,7 +129,7 @@ class Simulation:
     """Fixed-step symplectic integrator over a list of bodies."""
 
     def __init__(self, bodies, dt, integrator="yoshida", attractors=None,
-                 burns=None):
+                 burns=None, relativity=False):
         if integrator not in INTEGRATORS:
             raise ValueError("integrator must be one of %s" % (INTEGRATORS,))
         if dt <= 0.0:
@@ -137,6 +140,9 @@ class Simulation:
         self.t = 0.0
         self.steps = 0
         self.attractors = dict(attractors or {})
+        self.relativity = bool(relativity)
+        # 1PN source: the most massive body (the Sun in every scenario).
+        self._central = max(range(len(bodies)), key=lambda i: bodies[i].gm)
         self.burns = sorted(burns or [], key=lambda b: b.t)
         self._index = {b.name: i for i, b in enumerate(bodies)}
         for burn in self.burns:
@@ -200,7 +206,38 @@ class Simulation:
                 ax[k] += f * dx
                 ay[k] += f * dy
                 az[k] += f * dz
+        if self.relativity:
+            self._add_relativity(ax, ay, az)
         return ax, ay, az
+
+    def _add_relativity(self, ax, ay, az):
+        """Add the 1PN (Schwarzschild) correction from the central body.
+
+        For each other body, with r and v relative to the centre,
+            a = GM / (c^2 r^3) * ((4 GM / r - v^2) r + 4 (r.v) v),
+        the test-particle limit of the Einstein-Infeld-Hoffmann equations
+        that produces Mercury's 43 arcsec/century perihelion advance.  The
+        tiny reaction on the centre is neglected.
+        """
+        c2 = C_AU_PER_DAY ** 2
+        sun = self.bodies[self._central]
+        gm = sun.gm
+        sx, sy, sz = sun.pos
+        su, sv, sw = sun.vel
+        for k, b in enumerate(self.bodies):
+            if k == self._central:
+                continue
+            rx, ry, rz = b.pos[0] - sx, b.pos[1] - sy, b.pos[2] - sz
+            vx, vy, vz = b.vel[0] - su, b.vel[1] - sv, b.vel[2] - sw
+            r2 = rx * rx + ry * ry + rz * rz
+            r = math.sqrt(r2)
+            v2 = vx * vx + vy * vy + vz * vz
+            rv = rx * vx + ry * vy + rz * vz
+            f = gm / (c2 * r2 * r)
+            radial = 4.0 * gm / r - v2
+            ax[k] += f * (radial * rx + 4.0 * rv * vx)
+            ay[k] += f * (radial * ry + 4.0 * rv * vy)
+            az[k] += f * (radial * rz + 4.0 * rv * vz)
 
     def _kick(self, h, acc):
         ax, ay, az = acc

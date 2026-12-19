@@ -60,6 +60,9 @@ def build_parser():
                    help="override the step size in days")
     r.add_argument("--integrator", choices=("yoshida", "yoshida6", "leapfrog"),
                    default="yoshida")
+    r.add_argument("--relativity", action="store_true",
+                   help="add the 1PN general-relativity correction from the "
+                        "Sun (Mercury's perihelion advance)")
     r.add_argument("--out", default="orbit.html")
 
     s = sub.add_parser("state", help="planet positions on a date")
@@ -92,6 +95,7 @@ def cmd_run(args):
     runs = []
     for name in names:
         sc = scenarios.build(name, **_kwargs(name, args))
+        sc.relativity = args.relativity
         t0 = time.time()
         res = scenarios.run(sc)
         st = res["stats"]

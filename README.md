@@ -35,6 +35,10 @@ How it is scored, with the measured values as of 2026-12-18:
   2-orbit error falls **3.6e-05 -> 5.9e-07 -> 9.4e-09 a** as dt halves
   8 -> 4 -> 2 days (ratios 61 and 63, i.e. 6th order), and at equal
   force evaluations it is **47x** more accurate than `yoshida`.
+- **General relativity** (`--relativity`, 1PN Schwarzschild term from
+  the Sun): Sun + Mercury over 41 orbits, the perihelion advance relative
+  to a Newtonian run is **42.983 arcsec/century** against the textbook
+  6 pi GM / (c^2 a (1 - e^2)) value of **42.980** (0.005% apart).
 - **Energy conservation**, full solar system (Sun + 8 planets, Yoshida,
   dt = 2 d): max relative energy error over **20 simulated years** is
   **3.4e-07** (test bar 1e-6); angular momentum to **2.2e-15**.
@@ -79,7 +83,7 @@ never appears. `orrery`:
 - **`orrery/integrate.py`** - `Simulation` with `leapfrog` (2nd order),
   `yoshida` (4th order) and `yoshida6` (6th order) steppers, O(N^2) pairwise gravity, test particles,
   attractor restriction, `Burn` events, exact-duration runs, energy /
-  momentum / angular-momentum drift.
+  momentum / angular-momentum drift, optional 1PN relativity.
 - **`orrery/scenarios.py`** - `inner`, `solar`, `lagrange` (Sun-Jupiter
   plus Trojans at L4/L5 and two displaced into tadpole librations) and
   `transfer` (Earth->Mars Hohmann with two burns), plus the frame recorder.
@@ -118,6 +122,7 @@ python3 -m orrery list
 python3 -m orrery run --scenario inner --date 2030-06-01 --years 3 --out out/inner.html
 python3 -m orrery run --scenario lagrange --integrator leapfrog --dt 5 --out out/trojans.html
 python3 -m orrery run --scenario inner --integrator yoshida6 --dt 1 --out out/inner6.html
+python3 -m orrery run --scenario inner --relativity --out out/inner-gr.html   # 1PN term on
 python3 -m orrery run --scenario solar --years 165 --dt 4 --out out/neptune-year.html
 ```
 
@@ -231,9 +236,10 @@ the remaining work is hard-problem work:
 - **Kepler splitting** — integrate the Keplerian part exactly and
   compose only the interaction kicks (Wisdom-Holman style) to push the
   5-orbit Kepler error below 1e-8 a at day-scale steps.
-- **General relativity** — the 1PN correction that drives Mercury's
-  perihelion precession, so the 20-year energy test also explains the
-  known secular drift.
+- **Full EIH relativity** — the current 1PN term treats every body as a
+  test particle of the Sun; the Einstein-Infeld-Hoffmann equations would
+  add planet-planet and Sun-recoil terms (and a conserved 1PN energy to
+  score against).
 - **Round-off-controlled long runs** — compensated summation in the
   energy diagnostics and drifts, targeting 1000-year Trojan integrations
   with the same bounded error envelope.

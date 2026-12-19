@@ -41,6 +41,7 @@ class Scenario:
         self.frame = frame          # suggested rotating-frame body name
         self.view_au = view_au      # suggested half-width of the view
         self.notes = notes or {}
+        self.relativity = False     # 1PN correction from the Sun (opt-in)
 
     def simulation(self):
         """A fresh Simulation on copies of the starting bodies and burns.
@@ -54,7 +55,8 @@ class Scenario:
                       else bn.dv, mode=bn.mode, label=bn.label)
                  for bn in self.burns]
         return Simulation(bodies, self.dt, self.integrator,
-                          attractors=self.attractors, burns=burns)
+                          attractors=self.attractors, burns=burns,
+                          relativity=self.relativity)
 
 
 def inner(date=DEFAULT_DATE, years=2.0, dt=0.25, integrator="yoshida"):

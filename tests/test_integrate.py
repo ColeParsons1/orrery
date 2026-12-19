@@ -188,6 +188,46 @@ class TestMechanics(unittest.TestCase):
             Simulation([], 0.0)
 
 
+class TestRelativity(unittest.TestCase):
+    def test_mercury_perihelion_advance(self):
+        # Sun + Mercury over 41 orbits, with and without the 1PN term; the
+        # difference in perihelion longitude must match the textbook
+        # 6 pi GM / (c^2 a (1 - e^2)) per orbit (42.98 arcsec/century).
+        from orrery.integrate import C_AU_PER_DAY
+        a, e = 0.38709927, 0.20563593
+        mu = GM_SUN + GM["Mercury"]
+        per = kepler.period(a, mu)
+
+        def perihelion(rel):
+            r, v = kepler.elements_to_state(a, e, 0.0, 0.0, 0.5, 0.0, mu)
+            sun = Body("Sun", GM_SUN, [0, 0, 0], [0, 0, 0])
+            mer = Body("Mercury", GM["Mercury"], r, v)
+            from orrery.bodies import recentre
+            recentre([sun, mer])
+            sim = Simulation([sun, mer], 0.5, "yoshida6", relativity=rel)
+            sim.run(41 * per)
+            rr, vv = rel_state(sun, mer)
+            el = kepler.state_to_elements(rr, vv, mu)
+            return el["node"] + el["argp"]
+
+        theory = 6 * math.pi * GM_SUN / (C_AU_PER_DAY ** 2 * a * (1 - e * e))
+        advance = perihelion(True) - perihelion(False)
+        self.assertAlmostEqual(advance / (41 * theory), 1.0, delta=1e-3)
+        per_century = math.degrees(advance) * 3600 / 41 * 36525 / per
+        self.assertAlmostEqual(per_century, 42.98, delta=0.05)
+
+    def test_off_by_default_and_speed_of_light(self):
+        from orrery.integrate import C_AU_PER_DAY
+        self.assertAlmostEqual(C_AU_PER_DAY, 173.1446, places=4)
+        bodies, _mu, _r, _v = two_body()
+        self.assertFalse(Simulation(bodies, 1.0).relativity)
+
+
+def rel_state(sun, body):
+    return ([body.pos[i] - sun.pos[i] for i in range(3)],
+            [body.vel[i] - sun.vel[i] for i in range(3)])
+
+
 class TestDegenerateSystems(unittest.TestCase):
     def test_energy_error_with_zero_starting_energy(self):
         # A star at rest plus test particles: E0 == 0 used to divide by zero
