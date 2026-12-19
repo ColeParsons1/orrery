@@ -80,7 +80,13 @@ def inner(date=DEFAULT_DATE, years=2.0, dt=0.25, integrator="yoshida"):
         notes={"start": date.isoformat()})
 
 
-def solar(date=DEFAULT_DATE, years=60.0, dt=2.0, integrator="yoshida"):
+def solar(date=DEFAULT_DATE, years=60.0, dt=2.0, integrator="yoshida6"):
+    """Sun and eight planets.
+
+    The 6th-order integrator is the default because at dt = 2 days the
+    4th-order one gives Mercury (44 steps per orbit) a spurious perihelion
+    precession of ~0.6 deg per year; yoshida6 keeps it under 0.01 deg/yr.
+    """
     names = ("Sun",) + B.PLANETS
     return Scenario(
         "solar", "Sun and eight planets",
@@ -229,7 +235,7 @@ def halley_body(color="#9fe8ff"):
     return B.Body("Halley", 0.0, r, v, color)
 
 
-def halley(years=76.0, dt=2.0, integrator="yoshida"):
+def halley(years=76.0, dt=2.0, integrator="yoshida6"):
     """Halley's comet among the eight planets from its 2061 perihelion."""
     bodies = B.solar_system(HALLEY_PERIHELION, ("Sun",) + B.PLANETS,
                             barycentric=False) + [halley_body()]

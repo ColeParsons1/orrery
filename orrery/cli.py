@@ -62,7 +62,9 @@ def build_parser():
     r.add_argument("--dt", type=_positive, default=None,
                    help="override the step size in days")
     r.add_argument("--integrator", choices=("yoshida", "yoshida6", "leapfrog"),
-                   default="yoshida")
+                   default=None,
+                   help="override the scenario's integrator (yoshida6 for "
+                        "solar and halley, yoshida otherwise)")
     r.add_argument("--record-every", type=_positive, default=None,
                    metavar="DAYS",
                    help="record a viewer frame every DAYS of simulated time "
@@ -112,7 +114,9 @@ _FIXED_LENGTH = ("transfer", "mars2026")
 
 
 def _kwargs(name, args):
-    kw = {"integrator": args.integrator}
+    kw = {}
+    if args.integrator is not None:
+        kw["integrator"] = args.integrator
     if args.dt is not None:
         kw["dt"] = args.dt
     if name in ("inner", "solar"):

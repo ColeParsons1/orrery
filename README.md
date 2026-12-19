@@ -44,10 +44,10 @@ How it is scored, with the measured values as of 2026-12-18:
 - **Halley's comet, 75 years backwards**: starting from the JPL
   osculating elements at the 2061-07-28 perihelion, reversing time and
   integrating with the Sun and eight planets, the comet's previous
-  perihelion comes out on **1986-02-06 at q = 0.587 AU** with the
-  scenario's 2-day step, and on **1986-02-08** with a 1-day step
-  (observed: 1986-02-09, 0.587 AU) — within one to three days after
-  27,566 days, without modelling Halley's outgassing forces.
+  perihelion comes out on **1986-02-08 17:20 UT at q = 0.587 AU** with
+  the scenario's 2-day `yoshida6` steps (the same with 1-day steps;
+  observed: 1986-02-09, 0.587 AU) — under a day off after 27,566 days,
+  without modelling Halley's outgassing forces.
 - **Halley in 2061**: with 0.25-day steps from perihelion, the closest
   approach to Venus comes out at **0.0544 AU on 2061-08-20** (published
   0.0543 AU, same day) and to Earth on **2061-07-29**, one day after
@@ -55,10 +55,14 @@ How it is scored, with the measured values as of 2026-12-18:
 - **Energy conservation**, full solar system (Sun + 8 planets, Yoshida,
   dt = 2 d): max relative energy error over **20 simulated years** is
   **3.4e-07** (test bar 1e-6); angular momentum to **2.2e-15**.
-- **Shipped 60-year solar run**: final dE/E **+1.7e-09**, dL/L **1.2e-14**.
-- **Scale and speed**: the Sun, all eight planets and the Moon at
-  **~25 simulated years per second** for the 60-year solar scenario
-  (10,958 steps, ~4,600 steps/s); the inner system with the Moon (dt =
+- **Shipped 60-year solar run** (`yoshida6`, dt = 2 d): final dE/E
+  **+2.6e-12**, dL/L **6.8e-15**. Mercury's perihelion stays put: the
+  4th-order method at this step had precessed it a spurious 15 deg in 20
+  years (Mercury gets only 44 steps per orbit), which the 6th-order
+  default cuts to under 0.2 deg (a regression test guards it).
+- **Scale and speed**: the Sun and all eight planets at **~12 simulated
+  years per second** for the 60-year solar scenario with `yoshida6`
+  (10,958 steps in 4.9 s; ~27 years/s with the 4th-order method); the inner system with the Moon (dt =
   0.25 d) runs at ~7 simulated years per second.
 
 The scoreboard is fully runnable:
@@ -137,15 +141,15 @@ Build the committed viewer (all seven scenarios, ~8 s):
 ```text
 $ python3 -m orrery run --out orbit.html
 inner     Inner solar system                 2922 steps      2.0 yr  dE/E -2.53e-10  dL/L 1.0e-15  367 frames  0.3s
-solar     Sun and eight planets             10958 steps     60.0 yr  dE/E +1.66e-09  dL/L 1.2e-14  732 frames  2.3s
+solar     Sun and eight planets             10958 steps     60.0 yr  dE/E +2.63e-12  dL/L 6.8e-15  732 frames  5.1s
 lagrange  Trojan points of Jupiter          10958 steps    300.0 yr  dE/E -8.44e-15  dL/L 4.6e-15  1828 frames  0.8s
 transfer  Earth to Mars Hohmann transfer     1358 steps      1.9 yr  dE/E -8.69e-15  dL/L 1.3e-15  341 frames  0.1s
           burns 2.945 + 2.649 km/s, 258.9-day coast, probe-Mars separation at end 18309 km
 mars2026  Earth to Mars, 2026 window          984 steps      1.3 yr  dE/E -4.80e-12  dL/L 2.0e-15  247 frames  0.1s
           closest Probe-Mars: 3598 km at 2027-12-02 12:00 (sampled every step)
           C3 9.17 km2/s2, 292-day coast, arrival burn 2.71 km/s, probe-Mars separation at end 9515 km
-halley    Halley's comet                    13880 steps     76.0 yr  dE/E +1.39e-07  dL/L 9.2e-15  927 frames  3.4s
-          closest Halley-Earth: 0.0784 AU at 2134-05-09 17:20 (sampled every step)
+halley    Halley's comet                    13880 steps     76.0 yr  dE/E +3.06e-10  dL/L 1.3e-14  927 frames  7.3s
+          closest Halley-Earth: 0.1028 AU at 2134-05-05 17:20 (sampled every step)
           closest Halley-Venus: 0.0585 AU at 2061-08-19 17:20 (sampled every step)
 figure8   Figure-eight three-body orbit      9489 steps      3.0 T   dE/E +2.16e-14  dL/L 1.2e-14  361 frames  0.4s
 wrote orbit.html (542 KB)

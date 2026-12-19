@@ -83,11 +83,11 @@ class TestCLI(unittest.TestCase):
     def test_figure8_ignores_day_sized_overrides_from_all(self):
         from orrery.cli import _kwargs, build_parser
         args = build_parser().parse_args(["run", "--dt", "2", "--years", "5"])
-        self.assertEqual(_kwargs("figure8", args), {"integrator": "yoshida"})
+        self.assertEqual(_kwargs("figure8", args), {})
         args = build_parser().parse_args(["run", "--scenario", "figure8",
                                           "--dt", "0.001", "--years", "2"])
         self.assertEqual(_kwargs("figure8", args),
-                         {"integrator": "yoshida", "dt": 0.001, "periods": 2.0})
+                         {"dt": 0.001, "periods": 2.0})
         text = self._run(["run", "--scenario", "figure8", "--years", "1",
                           "--out", os.path.join(tempfile.mkdtemp(), "f.html")])
         self.assertIn("1.0 T ", text)

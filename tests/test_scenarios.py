@@ -111,6 +111,28 @@ class TestRunRecorder(unittest.TestCase):
             scenarios.build("warp")
 
 
+class TestSolar(unittest.TestCase):
+    def test_mercury_perihelion_does_not_drift_numerically(self):
+        # With the 4th-order integrator at the scenario's 2-day step,
+        # Mercury's perihelion precessed ~0.6 deg/yr purely from step
+        # error (15 deg in 20 years); the real rate is 0.0016 deg/yr.
+        from orrery import bodies
+        sc = scenarios.build("solar", years=20.0)
+        self.assertEqual(sc.integrator, "yoshida6")
+        sim = sc.simulation()
+        sim.run(sc.duration)
+        sun, mer = sim.body("Sun"), sim.body("Mercury")
+        r = [mer.pos[i] - sun.pos[i] for i in range(3)]
+        v = [mer.vel[i] - sun.vel[i] for i in range(3)]
+        el = kepler.state_to_elements(r, v, GM_SUN + mer.gm)
+        varpi = math.degrees(el["node"] + el["argp"]) % 360.0
+        start = kepler.state_to_elements(
+            *bodies.planet_heliocentric("Mercury", scenarios.DEFAULT_DATE),
+            GM_SUN + mer.gm)
+        varpi0 = math.degrees(start["node"] + start["argp"]) % 360.0
+        self.assertLess(abs(varpi - varpi0), 0.2)
+
+
 class TestHalley(unittest.TestCase):
     def test_integrating_back_from_2061_finds_the_1986_perihelion(self):
         # Start at the 2061 perihelion, reverse time and integrate with
