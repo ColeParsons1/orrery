@@ -124,6 +124,19 @@ class TestCLI(unittest.TestCase):
         with self.assertRaises(SystemExit):
             cli.main(["hohmann", "--from", "Mars", "--to", "Mars"])
 
+    def test_record_every_controls_frame_count(self):
+        out = os.path.join(tempfile.mkdtemp(), "o.html")
+        text = self._run(["run", "--scenario", "transfer", "--record-every",
+                          "10", "--out", out])
+        self.assertIn(" 69 frames", text)      # 678.9 days / 10, + start, end
+        for bad in (["--record-every", "0.1"], ["--record-every", "0.001",
+                                                 "--dt", "0.001"]):
+            with self.assertRaises(SystemExit) as ctx:
+                with contextlib.redirect_stdout(io.StringIO()):
+                    cli.main(["run", "--scenario", "transfer", "--out",
+                              os.devnull] + bad)
+            self.assertIsInstance(ctx.exception.code, str)
+
     def test_state_warns_outside_fit_range(self):
         self.assertIn("fitted for 1800-2050",
                       self._run(["state", "--date", "1700-01-01"]))

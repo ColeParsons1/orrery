@@ -63,6 +63,11 @@ def build_parser():
                    help="override the step size in days")
     r.add_argument("--integrator", choices=("yoshida", "yoshida6", "leapfrog"),
                    default="yoshida")
+    r.add_argument("--record-every", type=_positive, default=None,
+                   metavar="DAYS",
+                   help="record a viewer frame every DAYS of simulated time "
+                        "(default: per scenario; smaller = smoother playback "
+                        "and a bigger file)")
     r.add_argument("--relativity", action="store_true",
                    help="add the 1PN general-relativity correction from the "
                         "Sun (Mercury's perihelion advance)")
@@ -141,6 +146,17 @@ def cmd_run(args):
     for name in names:
         sc = scenarios.build(name, **_kwargs(name, args))
         sc.relativity = args.relativity
+        if args.record_every is not None:
+            if args.record_every < sc.dt and args.scenario != "all":
+                raise SystemExit("--record-every %g is shorter than the step "
+                                 "(%g); frames can only be recorded between "
+                                 "steps" % (args.record_every, sc.dt))
+            frames = sc.duration / args.record_every
+            if frames > 20000:
+                raise SystemExit("--record-every %g gives %d frames for %s; "
+                                 "keep it under 20000" % (args.record_every,
+                                                          frames, name))
+            sc.record_every = max(args.record_every, sc.dt)
         t0 = time.time()
         res = scenarios.run(sc)
         st = res["stats"]

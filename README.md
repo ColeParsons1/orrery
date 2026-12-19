@@ -169,6 +169,7 @@ python3 -m orrery run --scenario lagrange --integrator leapfrog --dt 5 --out out
 python3 -m orrery run --scenario inner --integrator yoshida6 --dt 1 --out out/inner6.html
 python3 -m orrery run --scenario inner --relativity --out out/inner-gr.html   # 1PN term on
 python3 -m orrery run --scenario transfer --out out/t.html --csv out/t.csv  # + 1364 CSV rows
+python3 -m orrery run --scenario transfer --record-every 10 --out out/t10.html  # 69 frames instead of 341
 python3 -m orrery run --scenario solar --years 165 --dt 4 --out out/neptune-year.html
 ```
 
