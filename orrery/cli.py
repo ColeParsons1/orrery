@@ -7,6 +7,7 @@ run --scenario NAME|all      integrate and write the HTML viewer
 state --date YYYY-MM-DD      print heliocentric planet positions
 hohmann --r1 1 --r2 1.524    print an impulsive transfer budget
 window --from Earth --to Mars search launch windows (porkchop plot)
+elements --years 50           osculating elements after an N-body run
 """
 
 import argparse
@@ -17,6 +18,7 @@ from datetime import datetime, timedelta
 
 from . import bodies as B
 from . import kepler, scenarios, transfers, viewer
+from .integrate import Simulation
 
 KMS = B.AU_KM / 86400.0   # AU/day -> km/s
 
@@ -92,6 +94,16 @@ def build_parser():
                         "axis) as r1")
     h.add_argument("--to", dest="target", choices=B.PLANETS, default=None,
                    help="use this planet's mean distance as r2")
+
+    el = sub.add_parser("elements", help="osculating orbital elements after "
+                                         "an N-body run vs the mean elements")
+    el.add_argument("--date", type=_date, default=scenarios.DEFAULT_DATE)
+    el.add_argument("--years", type=float, default=50.0,
+                    help="years to integrate the Sun and eight planets "
+                         "(0 = just convert the starting states)")
+    el.add_argument("--dt", type=_positive, default=2.0)
+    el.add_argument("--integrator", choices=("yoshida", "yoshida6", "leapfrog"),
+                    default="yoshida6")
 
     w = sub.add_parser("window", help="launch-window (porkchop) search "
                                       "between two planets")
@@ -262,6 +274,32 @@ def cmd_hohmann(args):
     return 0
 
 
+def cmd_elements(args):
+    if not (math.isfinite(args.years) and 0.0 <= args.years <= 1000.0):
+        raise SystemExit("--years must be between 0 and 1000")
+    system = B.solar_system(args.date, ("Sun",) + B.PLANETS)
+    sim = Simulation(system, args.dt, args.integrator)
+    sim.run(args.years * 365.25)
+    end = args.date + timedelta(days=args.years * 365.25)
+    print("Osculating heliocentric elements on %s after %g years of N-body "
+          "integration from %s" % (end.date(), args.years, args.date.date()))
+    print("%-8s %10s %10s %9s   %10s %9s %8s"
+          % ("body", "a AU", "mean a", "e", "mean e", "i deg", "lon peri"))
+    sun = sim.body("Sun")
+    for name in B.PLANETS:
+        b = sim.body(name)
+        r = [b.pos[i] - sun.pos[i] for i in range(3)]
+        v = [b.vel[i] - sun.vel[i] for i in range(3)]
+        osc = kepler.state_to_elements(r, v, B.GM_SUN + b.gm)
+        mean = kepler.state_to_elements(*B.planet_heliocentric(name, end),
+                                        B.GM_SUN + b.gm)
+        print("%-8s %10.6f %10.6f %9.6f   %10.6f %9.4f %8.2f"
+              % (name, osc["a"], mean["a"], osc["e"], mean["e"],
+                 math.degrees(osc["inc"]),
+                 math.degrees(osc["node"] + osc["argp"]) % 360.0))
+    return 0
+
+
 def cmd_window(args):
     if args.origin == args.target:
         raise SystemExit("--from and --to must be different planets")
@@ -294,7 +332,8 @@ def cmd_window(args):
 def main(argv=None):
     args = build_parser().parse_args(argv)
     return {"run": cmd_run, "list": cmd_list, "state": cmd_state,
-            "hohmann": cmd_hohmann, "window": cmd_window}[args.cmd](args)
+            "hohmann": cmd_hohmann, "window": cmd_window,
+            "elements": cmd_elements}[args.cmd](args)
 
 
 if __name__ == "__main__":

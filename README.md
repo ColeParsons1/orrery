@@ -126,8 +126,8 @@ never appears. `orrery`:
 - **`orrery/transfers.py`** - porkchop grids of Lambert transfers
   between real planet positions (C3, departure / arrival v-infinity) and
   an SVG porkchop plot.
-- **`orrery/cli.py`** - `run`, `list`, `state`, `hohmann`, `window`
-  commands.
+- **`orrery/cli.py`** - `run`, `list`, `state`, `hohmann`, `window`,
+  `elements` commands.
 
 ## Requirements
 
@@ -217,6 +217,25 @@ transfers) around the 2026 Mars opportunity; open it at
 <http://localhost:8000/out/porkchop.svg> with the server below. Options:
 `--from`/`--to` planet names, `--start`, `--days`, `--tof MIN MAX`,
 `--step`.
+
+Osculating elements after an N-body run, next to the mean-element
+prediction for the same date - the gap is the planets' mutual
+perturbation (Jupiter and Saturn's 900-year great inequality shows up as
+Saturn's a and e drifting from their mean values):
+
+```text
+$ python3 -m orrery elements
+Osculating heliocentric elements on 2076-12-17 after 50 years of N-body integration from 2026-12-18
+body           a AU     mean a         e       mean e     i deg lon peri
+Mercury    0.387099   0.387100  0.205658     0.205651    7.0005    77.43
+Venus      0.723336   0.723339  0.006795     0.006745    3.3941   131.69
+Earth      0.999993   1.000007  0.016666     0.016677    0.0100   102.93
+Mars       1.523562   1.523725  0.093473     0.093455    1.8436   336.48
+Jupiter    5.202159   5.202798  0.049053     0.048284    1.3026    15.03
+Saturn     9.571697   9.535713  0.050418     0.053469    2.4877    93.04
+Uranus    19.179991  19.187655  0.047696     0.047224    0.7702   179.15
+Neptune   30.077398  30.070125  0.005924     0.008630    1.7674    34.02
+```
 
 Planet positions from the embedded elements:
 

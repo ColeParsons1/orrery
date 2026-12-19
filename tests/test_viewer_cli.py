@@ -137,6 +137,24 @@ class TestCLI(unittest.TestCase):
                               os.devnull] + bad)
             self.assertIsInstance(ctx.exception.code, str)
 
+    def test_elements_command(self):
+        text = self._run(["elements", "--years", "0"])
+        rows = {l.split()[0]: l.split() for l in text.splitlines()[2:]}
+        self.assertEqual(len(rows), 8)
+        for name, cols in rows.items():
+            # At the start the osculating elements are the mean elements.
+            self.assertEqual(cols[1], cols[2], name)
+            self.assertEqual(cols[3], cols[4], name)
+        text = self._run(["elements", "--years", "20"])
+        rows = {l.split()[0]: l.split() for l in text.splitlines()[2:]}
+        # Mercury's perihelion longitude stays near 77.5 deg (no numerical
+        # precession), while Jupiter's pull moves Saturn's osculating
+        # eccentricity well away from its mean value (0.0522 vs 0.0536).
+        self.assertAlmostEqual(float(rows["Mercury"][6]), 77.5, delta=0.3)
+        self.assertGreater(abs(float(rows["Saturn"][3]) - float(rows["Saturn"][4])), 0.001)
+        with self.assertRaises(SystemExit):
+            cli.main(["elements", "--years", "-1"])
+
     def test_state_warns_outside_fit_range(self):
         self.assertIn("fitted for 1800-2050",
                       self._run(["state", "--date", "1700-01-01"]))
