@@ -18,7 +18,7 @@ from . import kepler
 
 __all__ = [
     "GM_SUN", "BODIES", "PLANETS", "COLORS", "Body",
-    "julian_date", "planet_heliocentric", "moon_geocentric",
+    "julian_date", "planet_heliocentric", "moon_geocentric", "semi_major_axis",
     "solar_system",
 ]
 
@@ -131,6 +131,14 @@ def planet_heliocentric(name, when):
     return kepler.elements_to_state(
         a, e, math.radians(inc), math.radians(node),
         math.radians(varpi - node), math.radians(big_l - varpi), mu)
+
+
+def semi_major_axis(name):
+    """J2000 mean semi-major axis (AU) of a planet from the embedded table."""
+    try:
+        return _ELEMENTS[name][0][0]
+    except KeyError:
+        raise ValueError("unknown planet %r" % name)
 
 
 def moon_geocentric(when):

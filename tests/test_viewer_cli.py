@@ -111,6 +111,19 @@ class TestCLI(unittest.TestCase):
         self.assertEqual([float(last[k]) for k in ("vx", "vy", "vz")], probe.vel)
         self.assertNotIn("_states", viewer.render_html([res]))
 
+    def test_hohmann_between_named_planets(self):
+        text = self._run(["hohmann", "--from", "Earth", "--to", "Mars"])
+        self.assertIn("Earth (1.0000 AU) -> Mars (1.5237 AU)", text)
+        # Earth-Mars synodic period is 780 days.
+        self.assertRegex(text, r"every\s+779\.\d days")
+        inward = self._run(["hohmann", "--from", "Earth", "--to", "Venus"])
+        self.assertIn("departure burn            -", inward)  # slow down
+        self.assertRegex(inward, r"every\s+583\.\d days")
+        with self.assertRaises(SystemExit):
+            cli.main(["hohmann", "--from", "Earth", "--r1", "2"])
+        with self.assertRaises(SystemExit):
+            cli.main(["hohmann", "--from", "Mars", "--to", "Mars"])
+
     def test_state_warns_outside_fit_range(self):
         self.assertIn("fitted for 1800-2050",
                       self._run(["state", "--date", "1700-01-01"]))

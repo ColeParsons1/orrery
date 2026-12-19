@@ -182,6 +182,16 @@ Hohmann transfer 1.0000 AU -> 1.5237 AU
   total delta-v             5.594 km/s
   coast time                258.9 days
   target lead at launch     44.3 deg
+  launch windows every      779.9 days (synodic period)
+```
+
+Named planets use their mean distances; an inward transfer shows
+negative (retrograde) burns. The synodic period is how often the
+geometry repeats (Earth-Mars 779.9 d, Earth-Venus 583.9 d):
+
+```sh
+python3 -m orrery hohmann --from Earth --to Venus
+python3 -m orrery hohmann --from Earth --to Jupiter
 ```
 
 Launch windows between real planet positions (a Lambert solve for every

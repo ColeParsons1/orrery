@@ -76,8 +76,15 @@ def build_parser():
 
     h = sub.add_parser("hohmann", help="Hohmann transfer between circular "
                                        "heliocentric orbits")
-    h.add_argument("--r1", type=_positive, default=1.0, help="AU")
-    h.add_argument("--r2", type=_positive, default=1.523679, help="AU")
+    h.add_argument("--r1", type=_positive, default=None,
+                   help="departure orbit radius, AU (default 1.0)")
+    h.add_argument("--r2", type=_positive, default=None,
+                   help="target orbit radius, AU (default 1.523679)")
+    h.add_argument("--from", dest="origin", choices=B.PLANETS, default=None,
+                   help="use this planet's mean distance (J2000 semi-major "
+                        "axis) as r1")
+    h.add_argument("--to", dest="target", choices=B.PLANETS, default=None,
+                   help="use this planet's mean distance as r2")
 
     w = sub.add_parser("window", help="launch-window (porkchop) search "
                                       "between two planets")
@@ -211,8 +218,17 @@ def cmd_state(args):
 
 
 def cmd_hohmann(args):
-    h = kepler.hohmann(args.r1, args.r2, B.GM_SUN)
-    print("Hohmann transfer %.4f AU -> %.4f AU" % (args.r1, args.r2))
+    if args.origin and args.r1 is not None or args.target and args.r2 is not None:
+        raise SystemExit("give either a planet (--from/--to) or a radius "
+                         "(--r1/--r2) for each end, not both")
+    r1 = B.semi_major_axis(args.origin) if args.origin else (args.r1 or 1.0)
+    r2 = B.semi_major_axis(args.target) if args.target else (args.r2 or 1.523679)
+    if r1 == r2:
+        raise SystemExit("departure and target orbits are the same")
+    h = kepler.hohmann(r1, r2, B.GM_SUN)
+    label = lambda name, r: ("%s (%.4f AU)" % (name, r)) if name else "%.4f AU" % r
+    print("Hohmann transfer %s -> %s" % (label(args.origin, r1),
+                                         label(args.target, r2)))
     print("  transfer semi-major axis  %.4f AU" % h["a_transfer"])
     print("  departure burn            %+.3f km/s" % (h["dv1"] * KMS))
     print("  arrival burn              %+.3f km/s" % (h["dv2"] * KMS))
@@ -220,6 +236,9 @@ def cmd_hohmann(args):
           % ((abs(h["dv1"]) + abs(h["dv2"])) * KMS))
     print("  coast time                %.1f days" % h["t_transfer"])
     print("  target lead at launch     %.1f deg" % math.degrees(h["phase"]))
+    p1, p2 = kepler.period(r1, B.GM_SUN), kepler.period(r2, B.GM_SUN)
+    print("  launch windows every      %.1f days (synodic period)"
+          % (1.0 / abs(1.0 / p1 - 1.0 / p2)))
     return 0
 
 
