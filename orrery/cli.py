@@ -6,6 +6,7 @@ list                         describe the built-in scenarios
 run --scenario NAME|all      integrate and write the HTML viewer
 state --date YYYY-MM-DD      print heliocentric planet positions
 hohmann --r1 1 --r2 1.524    print an impulsive transfer budget
+window --from Earth --to Mars search launch windows (porkchop plot)
 """
 
 import argparse
@@ -15,7 +16,7 @@ import time
 from datetime import datetime
 
 from . import bodies as B
-from . import kepler, scenarios, viewer
+from . import kepler, scenarios, transfers, viewer
 
 KMS = B.AU_KM / 86400.0   # AU/day -> km/s
 
@@ -72,6 +73,21 @@ def build_parser():
                                        "heliocentric orbits")
     h.add_argument("--r1", type=_positive, default=1.0, help="AU")
     h.add_argument("--r2", type=_positive, default=1.523679, help="AU")
+
+    w = sub.add_parser("window", help="launch-window (porkchop) search "
+                                      "between two planets")
+    w.add_argument("--from", dest="origin", default="Earth",
+                   choices=B.PLANETS)
+    w.add_argument("--to", dest="target", default="Mars", choices=B.PLANETS)
+    w.add_argument("--start", type=_date, default=datetime(2026, 8, 1),
+                   help="first departure date (default 2026-08-01)")
+    w.add_argument("--days", type=_positive, default=240.0,
+                   help="span of departure dates to scan")
+    w.add_argument("--tof", type=_positive, nargs=2, default=(120.0, 420.0),
+                   metavar=("MIN", "MAX"), help="time-of-flight range, days")
+    w.add_argument("--step", type=_positive, default=4.0,
+                   help="grid step in days")
+    w.add_argument("--svg", default=None, help="write a porkchop plot here")
     return p
 
 
@@ -160,10 +176,39 @@ def cmd_hohmann(args):
     return 0
 
 
+def cmd_window(args):
+    if args.origin == args.target:
+        raise SystemExit("--from and --to must be different planets")
+    lo, hi = sorted(args.tof)
+    grid = transfers.porkchop(args.origin, args.target, args.start, args.days,
+                              lo, hi, step_days=args.step)
+    n = sum(c is not None for row in grid["cells"] for c in row)
+    print("%s -> %s: %d departures x %d flight times (%d transfers)"
+          % (args.origin, args.target, len(grid["departs"]), len(grid["tofs"]), n))
+    for label, key in (("lowest launch energy", "c3"),
+                       ("lowest total v-infinity", "total")):
+        c = transfers.best(grid, key)
+        if c is None:
+            print("no transfers found")
+            return 0
+        print("  %-24s depart %s  arrive %s  (%3.0f d)  C3 %6.2f km2/s2  "
+              "v-inf dep %.2f / arr %.2f km/s"
+              % (label, c["depart"].date(), c["arrive"].date(), c["tof"],
+                 c["c3"], c["vinf_dep"], c["vinf_arr"]))
+    if args.svg:
+        try:
+            with open(args.svg, "w", encoding="utf-8") as fh:
+                fh.write(transfers.porkchop_svg(grid))
+        except OSError as exc:
+            raise SystemExit("cannot write %s: %s" % (args.svg, exc.strerror))
+        print("wrote %s" % args.svg)
+    return 0
+
+
 def main(argv=None):
     args = build_parser().parse_args(argv)
     return {"run": cmd_run, "list": cmd_list, "state": cmd_state,
-            "hohmann": cmd_hohmann}[args.cmd](args)
+            "hohmann": cmd_hohmann, "window": cmd_window}[args.cmd](args)
 
 
 if __name__ == "__main__":

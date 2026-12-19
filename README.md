@@ -93,7 +93,11 @@ never appears. `orrery`:
   trails with selectable length, zoom slider + mouse-wheel zoom with an AU
   scale bar, drag to pan, centre on any body, inertial or co-rotating
   frame, legend, burn annotations and a log-scale energy-drift chart.
-- **`orrery/cli.py`** - `run`, `list`, `state`, `hohmann` commands.
+- **`orrery/transfers.py`** - porkchop grids of Lambert transfers
+  between real planet positions (C3, departure / arrival v-infinity) and
+  an SVG porkchop plot.
+- **`orrery/cli.py`** - `run`, `list`, `state`, `hohmann`, `window`
+  commands.
 
 ## Requirements
 
@@ -140,6 +144,24 @@ Hohmann transfer 1.0000 AU -> 1.5237 AU
   coast time                258.9 days
   target lead at launch     44.3 deg
 ```
+
+Launch windows between real planet positions (a Lambert solve for every
+departure date / flight time on the grid, scored by launch energy C3 and
+arrival v-infinity), with an optional porkchop plot:
+
+```text
+$ python3 -m orrery window --svg out/porkchop.svg
+Earth -> Mars: 61 departures x 76 flight times (4636 transfers)
+  lowest launch energy     depart 2026-11-01  arrive 2027-08-20  (292 d)  C3   9.17 km2/s2  v-inf dep 3.03 / arr 2.71 km/s
+  lowest total v-infinity  depart 2026-11-01  arrive 2027-09-05  (308 d)  C3   9.23 km2/s2  v-inf dep 3.04 / arr 2.57 km/s
+wrote out/porkchop.svg
+```
+
+The plot shows the classic two lobes (short-way and long-way
+transfers) around the 2026 Mars opportunity; open it at
+<http://localhost:8000/out/porkchop.svg> with the server below. Options:
+`--from`/`--to` planet names, `--start`, `--days`, `--tof MIN MAX`,
+`--step`.
 
 Planet positions from the embedded elements:
 
@@ -246,8 +268,8 @@ the remaining work is hard-problem work:
   energy diagnostics and drifts, targeting 1000-year Trojan integrations
   with the same bounded error envelope.
 - **Barnes-Hut or pairwise-batched forces** for many-particle disks.
-- Gravity assists and Lambert-solver transfers between real planet
-  positions, with patched-conic sphere-of-influence switching.
+- Gravity assists and multi-revolution Lambert transfers, with
+  patched-conic sphere-of-influence switching.
 - Viewer polish (3D toggle, per-body orbital-element readouts) after the
   solver work above.
 
