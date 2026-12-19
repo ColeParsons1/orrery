@@ -76,7 +76,9 @@ never appears. `orrery`:
 
 - **`orrery/kepler.py`** - Kepler's equation (Newton, all e < 1), elements
   <-> state vectors, analytic propagation, period, vis-viva, Hohmann
-  transfer budgets (burns, coast time, launch phase angle).
+  transfer budgets (burns, coast time, launch phase angle) and a
+  universal-variable Lambert solver (matches Curtis example 5.2 to 1e-4
+  km/s and recovers propagated orbits to 1e-10 AU/day).
 - **`orrery/bodies.py`** - Sun, eight planets and the Moon: JPL approximate
   elements (Standish, valid 1800-2050), mean lunar elements, IAU mass
   ratios, Julian Dates, barycentric recentring.

@@ -18,6 +18,7 @@ __all__ = [
     "period",
     "vis_viva",
     "hohmann",
+    "lambert",
 ]
 
 TWO_PI = 2.0 * math.pi
@@ -173,3 +174,83 @@ def hohmann(r1, r2, mu):
     phase = math.pi - t * math.sqrt(mu / r2 ** 3)
     return {"dv1": dv1, "dv2": dv2, "t_transfer": t, "phase": phase,
             "a_transfer": a_t}
+
+
+def _stumpff_c(z):
+    if z > 1e-8:
+        return (1.0 - math.cos(math.sqrt(z))) / z
+    if z < -1e-8:
+        return (math.cosh(math.sqrt(-z)) - 1.0) / (-z)
+    return 0.5 - z / 24.0 + z * z / 720.0
+
+
+def _stumpff_s(z):
+    if z > 1e-8:
+        sz = math.sqrt(z)
+        return (sz - math.sin(sz)) / (sz ** 3)
+    if z < -1e-8:
+        sz = math.sqrt(-z)
+        return (math.sinh(sz) - sz) / (sz ** 3)
+    return 1.0 / 6.0 - z / 120.0 + z * z / 5040.0
+
+
+def lambert(r1, r2, tof, mu, prograde=True):
+    """Solve Lambert's problem: the orbit from ``r1`` to ``r2`` in ``tof``.
+
+    Universal-variable formulation (Bate, Mueller & White; Curtis alg. 5.2)
+    for the zero-revolution transfer.  ``prograde`` picks the transfer
+    whose angular momentum points along +z (the short or long way round
+    accordingly).  Returns ``(v1, v2)``, the velocities at departure and
+    arrival; works for elliptic, parabolic and hyperbolic transfers.
+    Raises ``ValueError`` for a non-positive time of flight or for
+    collinear position vectors, where the transfer plane is undefined.
+    """
+    if not tof > 0.0:
+        raise ValueError("time of flight must be positive")
+    n1, n2 = _norm(r1), _norm(r2)
+    cross = _cross(r1, r2)
+    cos_dnu = max(-1.0, min(1.0, _dot(r1, r2) / (n1 * n2)))
+    dnu = math.acos(cos_dnu)
+    if (cross[2] < 0.0) == prograde:
+        dnu = TWO_PI - dnu
+    if math.sin(dnu) ** 2 < 1e-14:
+        raise ValueError("r1 and r2 are collinear: transfer plane undefined")
+    big_a = math.sin(dnu) * math.sqrt(n1 * n2 / (1.0 - math.cos(dnu)))
+
+    def y_of(z):
+        return n1 + n2 + big_a * (z * _stumpff_s(z) - 1.0) / math.sqrt(_stumpff_c(z))
+
+    def tof_of(z):
+        y = y_of(z)
+        if y < 0.0:
+            return None
+        x = math.sqrt(y / _stumpff_c(z))
+        return (x ** 3 * _stumpff_s(z) + big_a * math.sqrt(y)) / math.sqrt(mu)
+
+    # Bracket the root in z: time of flight grows monotonically with z on
+    # the zero-revolution branch, which ends at z = (2 pi)^2.
+    lo = -4.0 * math.pi ** 2
+    while tof_of(lo) is not None and tof_of(lo) > tof:
+        lo *= 2.0
+        if lo < -1e8:
+            raise ValueError("no transfer found (time of flight too short)")
+    while tof_of(lo) is None:     # y < 0: move right into the valid region
+        lo = lo / 2.0 if lo < -1e-6 else lo + 0.1
+    hi = TWO_PI ** 2 - 1e-9
+    for _ in range(200):
+        mid = 0.5 * (lo + hi)
+        t_mid = tof_of(mid)
+        if t_mid is None or t_mid < tof:
+            lo = mid
+        else:
+            hi = mid
+        if hi - lo < 1e-13 * max(1.0, abs(mid)):
+            break
+    z = 0.5 * (lo + hi)
+    y = y_of(z)
+    f = 1.0 - y / n1
+    g = big_a * math.sqrt(y / mu)
+    gdot = 1.0 - y / n2
+    v1 = [(r2[i] - f * r1[i]) / g for i in range(3)]
+    v2 = [(gdot * r2[i] - r1[i]) / g for i in range(3)]
+    return v1, v2
