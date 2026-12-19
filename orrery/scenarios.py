@@ -43,8 +43,18 @@ class Scenario:
         self.notes = notes or {}
 
     def simulation(self):
-        return Simulation(self.bodies, self.dt, self.integrator,
-                          attractors=self.attractors, burns=self.burns)
+        """A fresh Simulation on copies of the starting bodies and burns.
+
+        The scenario itself is never mutated, so it can be run repeatedly
+        (each run starts from the same state and applies every burn).
+        """
+        bodies = [B.Body(b.name, b.gm, b.pos, b.vel, b.color)
+                  for b in self.bodies]
+        burns = [Burn(bn.t, bn.body, list(bn.dv) if bn.mode == "vector"
+                      else bn.dv, mode=bn.mode, label=bn.label)
+                 for bn in self.burns]
+        return Simulation(bodies, self.dt, self.integrator,
+                          attractors=self.attractors, burns=burns)
 
 
 def inner(date=DEFAULT_DATE, years=2.0, dt=0.25, integrator="yoshida"):

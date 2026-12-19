@@ -22,7 +22,7 @@ class TestTransfer(unittest.TestCase):
         self.assertAlmostEqual(sim.t, t_arr, places=6)
         self.assertLess(math.dist(probe.pos, mars.pos), 0.002)   # < 300,000 km
         # both burns fired exactly at their epochs
-        self.assertEqual([b.applied_at for b in sc.burns], [0.0, t_arr])
+        self.assertEqual([b.applied_at for b in sim.burns], [0.0, t_arr])
         el = kepler.state_to_elements(probe.pos, probe.vel, GM_SUN)
         self.assertLess(el["e"], 1e-3)
         self.assertAlmostEqual(el["a"], 1.523679, delta=1e-3)
@@ -77,6 +77,22 @@ class TestRunRecorder(unittest.TestCase):
     def test_unknown_scenario(self):
         with self.assertRaises(ValueError):
             scenarios.build("warp")
+
+
+class TestRepeatRuns(unittest.TestCase):
+    def test_running_a_scenario_twice_gives_identical_results(self):
+        # Simulation used to integrate the scenario's own Body objects and
+        # Burn records, so a second run started from the first run's end
+        # state with both burns already marked as done.
+        sc = scenarios.build("transfer")
+        start = [list(b.pos) for b in sc.bodies]
+        first = scenarios.run(sc)
+        self.assertEqual([list(b.pos) for b in sc.bodies], start)
+        self.assertTrue(all(bn.applied_at is None for bn in sc.burns))
+        second = scenarios.run(sc)
+        self.assertEqual(first["frames"], second["frames"])
+        self.assertEqual([bn.applied_at for bn in second["_sim"].burns],
+                         [bn.applied_at for bn in first["_sim"].burns])
 
 
 if __name__ == "__main__":
