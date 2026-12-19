@@ -93,6 +93,9 @@ never appears. `orrery`:
   planet positions, Lambert arc from the 2026 window, one vector burn to
   match Mars) and `figure8` (Chenciner-Montgomery choreography; returns
   to its start to 4e-8 after one period), plus the frame recorder.
+- **CSV export** - `run --csv FILE` writes every recorded state
+  (scenario, t, body, x, y, z, vx, vy, vz) at full precision for
+  plotting or analysis elsewhere.
 - **`orrery/viewer.py`** - `orbit.html`: play/pause, speed, scrubber,
   trails with selectable length, zoom slider + mouse-wheel zoom with an AU
   scale bar, drag to pan, centre on any body, inertial or co-rotating
@@ -139,6 +142,7 @@ python3 -m orrery run --scenario inner --date 2030-06-01 --years 3 --out out/inn
 python3 -m orrery run --scenario lagrange --integrator leapfrog --dt 5 --out out/trojans.html
 python3 -m orrery run --scenario inner --integrator yoshida6 --dt 1 --out out/inner6.html
 python3 -m orrery run --scenario inner --relativity --out out/inner-gr.html   # 1PN term on
+python3 -m orrery run --scenario transfer --out out/t.html --csv out/t.csv  # + 1364 CSV rows
 python3 -m orrery run --scenario solar --years 165 --dt 4 --out out/neptune-year.html
 ```
 

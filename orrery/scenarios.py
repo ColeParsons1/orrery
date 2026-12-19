@@ -22,7 +22,8 @@ from . import bodies as B
 from . import kepler
 from .integrate import Burn, Simulation
 
-__all__ = ["Scenario", "SCENARIOS", "build", "run", "DEFAULT_DATE"]
+__all__ = ["Scenario", "SCENARIOS", "build", "run", "write_csv",
+           "DEFAULT_DATE"]
 
 DEFAULT_DATE = datetime(2026, 12, 18)
 
@@ -250,10 +251,11 @@ def run(scenario, scale=1e5):
     the ecliptic plane).  Returns a JSON-ready dict.
     """
     sim = scenario.simulation()
-    times, frames, energy = [], [], []
+    times, frames, energy, states = [], [], [], []
 
     def record(s):
         times.append(round(s.t, 4))
+        states.append((s.t, [(tuple(b.pos), tuple(b.vel)) for b in s.bodies]))
         row = []
         for b in s.bodies:
             row.append(int(round(b.pos[0] * scale)))
@@ -289,6 +291,7 @@ def run(scenario, scale=1e5):
         },
         "notes": scenario.notes,
         "_sim": sim,
+        "_states": states,
     }
 
 
@@ -300,3 +303,31 @@ def _marker_radius(b):
     if b.gm > 1e-8:        # gas giants
         return 5
     return 3.5
+
+
+def write_csv(path_or_file, results):
+    """Write full-precision recorded states of one or more runs as CSV.
+
+    Columns: scenario, t (days), body, x, y, z (AU), vx, vy, vz (AU/day),
+    one row per body per recorded frame, in the frame of the integration
+    (barycentric for the solar-system runs).  Returns the row count.
+    """
+    import csv
+
+    own = isinstance(path_or_file, str)
+    fh = open(path_or_file, "w", newline="", encoding="utf-8") if own else path_or_file
+    try:
+        w = csv.writer(fh)
+        w.writerow(["scenario", "t", "body", "x", "y", "z", "vx", "vy", "vz"])
+        rows = 0
+        for res in results:
+            names = [b["name"] for b in res["bodies"]]
+            for t, bodies in res["_states"]:
+                for name, (pos, vel) in zip(names, bodies):
+                    w.writerow([res["name"], repr(round(t, 9)), name]
+                               + [repr(c) for c in pos] + [repr(c) for c in vel])
+                    rows += 1
+        return rows
+    finally:
+        if own:
+            fh.close()

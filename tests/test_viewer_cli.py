@@ -85,6 +85,25 @@ class TestCLI(unittest.TestCase):
                           "--out", os.path.join(tempfile.mkdtemp(), "f.html")])
         self.assertIn("1.0 T ", text)
 
+    def test_csv_export_round_trips_states(self):
+        import csv
+        d = tempfile.mkdtemp()
+        out, path = os.path.join(d, "o.html"), os.path.join(d, "t.csv")
+        text = self._run(["run", "--scenario", "transfer", "--out", out,
+                          "--csv", path])
+        self.assertIn("(1364 rows)", text)      # 341 frames x 4 bodies
+        with open(path, newline="", encoding="utf-8") as fh:
+            rows = list(csv.DictReader(fh))
+        self.assertEqual(len(rows), 1364)
+        self.assertEqual({r["body"] for r in rows}, {"Sun", "Earth", "Mars", "Probe"})
+        # The last probe row is the simulation's final state, exactly.
+        res = scenarios.run(scenarios.build("transfer"))
+        probe = res["_sim"].body("Probe")
+        last = [r for r in rows if r["body"] == "Probe"][-1]
+        self.assertEqual([float(last[k]) for k in ("x", "y", "z")], probe.pos)
+        self.assertEqual([float(last[k]) for k in ("vx", "vy", "vz")], probe.vel)
+        self.assertNotIn("_states", viewer.render_html([res]))
+
     def test_state_warns_outside_fit_range(self):
         self.assertIn("fitted for 1800-2050",
                       self._run(["state", "--date", "1700-01-01"]))

@@ -66,6 +66,9 @@ def build_parser():
     r.add_argument("--relativity", action="store_true",
                    help="add the 1PN general-relativity correction from the "
                         "Sun (Mercury's perihelion advance)")
+    r.add_argument("--csv", default=None, metavar="FILE",
+                   help="also write every recorded state (positions and "
+                        "velocities at full precision) as CSV")
     r.add_argument("--out", default="orbit.html")
 
     s = sub.add_parser("state", help="planet positions on a date")
@@ -163,6 +166,12 @@ def cmd_run(args):
     except OSError as exc:
         raise SystemExit("cannot write %s: %s" % (args.out, exc.strerror))
     print("wrote %s (%.0f KB)" % (args.out, size / 1024.0))
+    if args.csv:
+        try:
+            rows = scenarios.write_csv(args.csv, runs)
+        except OSError as exc:
+            raise SystemExit("cannot write %s: %s" % (args.csv, exc.strerror))
+        print("wrote %s (%d rows)" % (args.csv, rows))
     return 0
 
 
