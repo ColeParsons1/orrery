@@ -68,7 +68,7 @@ How it is scored, with the measured values as of 2026-12-18:
 The scoreboard is fully runnable:
 
 ```sh
-python3 -m unittest discover -s tests -v      # 42 tests, ~4 s — see "Tests"
+python3 -m unittest discover -s tests -v      # 80 tests, ~19 s — see "Tests"
 python3 -m orrery run --out orbit.html         # rebuilds every scenario, prints dE/E per run
 ```
 
@@ -297,7 +297,7 @@ python3 -m unittest discover -s tests -v
 
 ```text
 ----------------------------------------------------------------------
-Ran 42 tests in 4.221s
+Ran 80 tests in 18.721s
 
 OK
 ```
@@ -325,6 +325,15 @@ What is checked (bar → measured):
   6% of the linear theory (measured 154 yr vs 148), the horseshoe
   orbit passing L3 without approaching Jupiter, deterministic runs,
   and the viewer / CLI.
+- **Later additions**: 6th-order convergence of `yoshida6`; Mercury's
+  1PN perihelion advance (42.98"/century); Lambert solutions (Curtis
+  5.2, propagated elliptic and hyperbolic orbits); the 2026 Mars window
+  and its N-body flight; Halley back-integrated to its 1986 perihelion and
+  its 2061 Venus / Earth approaches; the figure-eight choreography
+  closing after one period; no spurious Mercury precession in the solar
+  run; repeat runs starting fresh; burn, coincident-body and CLI input
+  validation; closest-approach tracking; CSV export and frame spacing;
+  the viewer's readout and dimensionless units.
 
 ## Roadmap
 
