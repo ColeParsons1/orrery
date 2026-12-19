@@ -10,6 +10,7 @@ data for the HTML viewer.
   L4 / L5 points; view it in Jupiter's rotating frame to see tadpoles.
 * ``transfer`` - an Earth -> Mars Hohmann transfer flown with two
   impulsive burns (patched-conic: the probe feels only the Sun).
+* ``figure8``  - three equal masses on the figure-eight choreography.
 * ``mars2026`` - the real 2026 Earth -> Mars window on a Lambert arc
   between actual planet positions.
 """
@@ -200,7 +201,36 @@ def mars2026(depart=datetime(2026, 11, 1), tof=292.0, dt=0.5,
                "c3": c3, "tof_days": tof, "dv2_kms": dv2_kms})
 
 
-SCENARIOS = {"inner": inner, "solar": solar, "lagrange": lagrange,
+FIGURE8_PERIOD = 6.32591398
+
+
+def figure8(periods=3.0, dt=0.002, integrator="yoshida"):
+    """Three equal masses chasing each other round a figure-eight.
+
+    The Chenciner-Montgomery choreography with Simo's starting conditions
+    (G = m = 1, so each body has GM = 1 in these units; one "day" is one
+    time unit and the period is 6.32591398).  Every body follows the same
+    curve, a third of a period apart.
+    """
+    x1, y1 = 0.97000436, -0.24308753
+    vx3, vy3 = -0.93240737, -0.86473146
+    bodies = [
+        B.Body("A", 1.0, [x1, y1, 0.0], [-vx3 / 2, -vy3 / 2, 0.0], "#ff7b72"),
+        B.Body("B", 1.0, [-x1, -y1, 0.0], [-vx3 / 2, -vy3 / 2, 0.0], "#7ee787"),
+        B.Body("C", 1.0, [0.0, 0.0, 0.0], [vx3, vy3, 0.0], "#79c0ff"),
+    ]
+    return Scenario(
+        "figure8", "Figure-eight three-body orbit",
+        "Three equal masses on the Chenciner-Montgomery figure-eight "
+        "choreography (dimensionless units: G = m = 1, period %.4f). Each "
+        "body traces the same curve a third of a period behind the next."
+        % FIGURE8_PERIOD,
+        bodies, dt, periods * FIGURE8_PERIOD, FIGURE8_PERIOD / 120.0,
+        integrator=integrator, view_au=1.3,
+        notes={"period": FIGURE8_PERIOD})
+
+
+SCENARIOS = {"figure8": figure8, "inner": inner, "solar": solar, "lagrange": lagrange,
              "transfer": transfer, "mars2026": mars2026}
 
 

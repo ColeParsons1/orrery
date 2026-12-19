@@ -56,8 +56,9 @@ def build_parser():
                    help="start date for inner/solar, or the departure date "
                         "for mars2026 (default 2026-12-18 / 2026-11-01)")
     r.add_argument("--years", type=_positive, default=None,
-                   help="override the scenario duration (not for transfer, "
-                        "whose length follows from the transfer orbit)")
+                   help="override the scenario duration (not for transfer "
+                        "or mars2026, whose length follows from the transfer "
+                        "orbit; for figure8 it counts orbital periods)")
     r.add_argument("--dt", type=_positive, default=None,
                    help="override the step size in days")
     r.add_argument("--integrator", choices=("yoshida", "yoshida6", "leapfrog"),
@@ -103,13 +104,23 @@ def _kwargs(name, args):
         kw["date"] = args.date
     if name == "mars2026" and args.date != scenarios.DEFAULT_DATE:
         kw["depart"] = args.date
+    if name == "figure8":
+        # Dimensionless units: day-sized overrides meant for the solar
+        # system runs of "--scenario all" must not leak in.
+        kw.pop("dt", None)
+        if args.scenario == "figure8":
+            if args.dt is not None:
+                kw["dt"] = args.dt
+            if args.years is not None:
+                kw["periods"] = args.years   # --years counts periods here
+        return kw
     if args.years is not None and name not in _FIXED_LENGTH:
         kw["years"] = args.years
     return kw
 
 
 def cmd_run(args):
-    names = (["inner", "solar", "lagrange", "transfer", "mars2026"]
+    names = (["inner", "solar", "lagrange", "transfer", "mars2026", "figure8"]
              if args.scenario == "all" else [args.scenario])
     if args.scenario in _FIXED_LENGTH and args.years is not None:
         raise SystemExit("--years does not apply to the %s scenario "
@@ -122,9 +133,12 @@ def cmd_run(args):
         t0 = time.time()
         res = scenarios.run(sc)
         st = res["stats"]
-        print("%-9s %-32s %6d steps  %7.1f yr  dE/E %+.2e  "
+        span = (st["days"] / sc.notes["period"] if name == "figure8"
+                else st["days"] / 365.25)
+        print("%-9s %-32s %6d steps  %7.1f %s  dE/E %+.2e  "
               "dL/L %.1e  %d frames  %.1fs"
-              % (name, sc.title, st["steps"], st["days"] / 365.25,
+              % (name, sc.title, st["steps"], span,
+                 "T " if name == "figure8" else "yr",
                  st["energy_drift"], st["angular_momentum_drift"],
                  len(res["frames"]), time.time() - t0))
         if name == "mars2026":

@@ -5,11 +5,11 @@ system from embedded orbital elements, Lagrange-point dynamics and
 impulsive-burn transfers, with a self-contained HTML canvas playback.
 Pure Python 3, standard library only.
 
-Open [`orbit.html`](orbit.html) (see *Viewing in a browser*) to watch five
+Open [`orbit.html`](orbit.html) (see *Viewing in a browser*) to watch six
 pre-computed runs: the inner planets, all eight planets over 60 years,
 Jupiter's Trojan points in the co-rotating frame, an idealised
-Earth-to-Mars Hohmann transfer, and the real 2026 Mars window flown on a
-Lambert arc.
+Earth-to-Mars Hohmann transfer, the real 2026 Mars window flown on a
+Lambert arc, and the three-body figure-eight choreography.
 
 ## The hard system
 
@@ -91,7 +91,8 @@ never appears. `orrery`:
   plus Trojans at L4/L5 and two displaced into tadpole librations) and
   `transfer` (Earth->Mars Hohmann with two burns) and `mars2026` (real
   planet positions, Lambert arc from the 2026 window, one vector burn to
-  match Mars), plus the frame recorder.
+  match Mars) and `figure8` (Chenciner-Montgomery choreography; returns
+  to its start to 4e-8 after one period), plus the frame recorder.
 - **`orrery/viewer.py`** - `orbit.html`: play/pause, speed, scrubber,
   trails with selectable length, zoom slider + mouse-wheel zoom with an AU
   scale bar, drag to pan, centre on any body, inertial or co-rotating
@@ -109,7 +110,7 @@ never appears. `orrery`:
 
 ## Usage
 
-Build the committed viewer (all five scenarios, ~4 s):
+Build the committed viewer (all six scenarios, ~4 s):
 
 ```text
 $ python3 -m orrery run --out orbit.html
@@ -120,11 +121,15 @@ transfer  Earth to Mars Hohmann transfer     1358 steps      1.9 yr  dE/E -8.69e
           burns 2.945 + 2.649 km/s, 258.9-day coast, probe-Mars separation at end 18309 km
 mars2026  Earth to Mars, 2026 window          984 steps      1.3 yr  dE/E -4.80e-12  dL/L 2.0e-15  247 frames  0.0s
           C3 9.17 km2/s2, 292-day coast, arrival burn 2.71 km/s, probe-Mars separation at end 9515 km
-wrote orbit.html (372 KB)
+figure8   Figure-eight three-body orbit      9489 steps      3.0 T   dE/E +2.16e-14  dL/L 1.2e-14  361 frames  0.4s
+wrote orbit.html (393 KB)
 ```
 
 Each line reports steps, simulated years, the final relative energy error,
-the angular-momentum error and the frame count.
+the angular-momentum error and the frame count. `figure8` is in
+dimensionless units (G = m = 1), so its span is in orbital periods (T);
+with `--scenario figure8`, `--years` counts periods and `--dt` is in those
+units, while `--scenario all` leaves it at its own defaults.
 
 Single scenarios and overrides:
 
@@ -207,7 +212,7 @@ print(kepler.state_to_elements(probe.pos, probe.vel, bodies.GM_SUN)["a"])
 
 ## Viewing in a browser
 
-`orbit.html` is a single file with the run data embedded (about 372 KB, no
+`orbit.html` is a single file with the run data embedded (about 393 KB, no
 external scripts). From the repo root:
 
 ```sh

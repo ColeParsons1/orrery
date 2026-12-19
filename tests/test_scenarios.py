@@ -79,6 +79,30 @@ class TestRunRecorder(unittest.TestCase):
             scenarios.build("warp")
 
 
+class TestFigureEight(unittest.TestCase):
+    def test_returns_to_start_after_one_period(self):
+        sim = scenarios.build("figure8").simulation()
+        start = [list(b.pos) for b in sim.bodies]
+        sim.run(scenarios.FIGURE8_PERIOD)
+        for b, p0 in zip(sim.bodies, start):
+            self.assertLess(math.dist(b.pos, p0), 1e-6, b.name)
+        self.assertLess(abs(sim.energy_error()), 1e-12)
+
+    def test_choreography_bodies_swap_places_every_third(self):
+        sim = scenarios.build("figure8").simulation()
+        start = [list(b.pos) for b in sim.bodies]
+        sim.run(scenarios.FIGURE8_PERIOD / 3.0)
+        # A takes C's starting place, B takes A's, C takes B's.
+        for k, target in ((0, 2), (1, 0), (2, 1)):
+            self.assertLess(math.dist(sim.bodies[k].pos, start[target]), 1e-6)
+
+    def test_zero_total_momentum(self):
+        sc = scenarios.build("figure8")
+        for i in range(3):
+            self.assertAlmostEqual(sum(b.gm * b.vel[i] for b in sc.bodies),
+                                   0.0, places=12)
+
+
 class TestMars2026(unittest.TestCase):
     def test_lambert_arc_meets_mars_in_the_n_body_run(self):
         sc = scenarios.build("mars2026")
