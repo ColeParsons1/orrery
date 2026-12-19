@@ -7,7 +7,8 @@ data for the HTML viewer.
 * ``inner``    - Sun, Mercury, Venus, Earth, Moon and Mars from a real date.
 * ``solar``    - the Sun and all eight planets (Earth+Moon combined).
 * ``lagrange`` - Sun + Jupiter with Trojan test particles at and near the
-  L4 / L5 points; view it in Jupiter's rotating frame to see tadpoles.
+  L4 / L5 points (plus a tadpole and a horseshoe orbit); view it in
+  Jupiter's rotating frame to see them.
 * ``transfer`` - an Earth -> Mars Hohmann transfer flown with two
   impulsive burns (patched-conic: the probe feels only the Sun).
 * ``halley``   - Halley's comet among the planets from its 2061 perihelion.
@@ -117,14 +118,16 @@ def lagrange(years=300.0, dt=10.0, integrator="yoshida"):
         trojan("L4", 60.0, color="#7ee787"),
         trojan("L5", -60.0, color="#79c0ff"),
         trojan("Tadpole", 60.0, dr=0.006, color="#f0a8ff"),
-        trojan("Large tadpole", -60.0, dr=0.012, color="#ffb86b"),
+        trojan("Horseshoe", -60.0, dr=0.012, color="#ffb86b"),
     ]
     return Scenario(
         "lagrange", "Trojan points of Jupiter",
         "Sun and Jupiter on a circular orbit with massless Trojans: two "
-        "parked exactly at L4/L5 and two displaced outward, which librate "
-        "in tadpole loops (~150-year period). Switch the frame to "
-        "'rotating with Jupiter' to see them.",
+        "parked exactly at L4/L5, one displaced 0.6%% outward from L4 that "
+        "librates in a tadpole loop (~155-year period), and one displaced "
+        "1.2%% outward from L5 that is pushed past L3 into a horseshoe "
+        "orbit enclosing L3, L4 and L5. Switch the frame to 'rotating "
+        "with Jupiter' to see them.",
         bodies, dt, years * 365.25, 60.0, integrator=integrator,
         frame="Jupiter", view_au=7.0,
         notes={"a_jupiter": a, "libration_years":

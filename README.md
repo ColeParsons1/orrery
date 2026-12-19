@@ -102,7 +102,8 @@ never appears. `orrery`:
   `reverse()` to run time backwards, and `watch(a, b)` /
   `closest_approach(a, b)` to track the closest approach of any pair.
 - **`orrery/scenarios.py`** - `inner`, `solar`, `lagrange` (Sun-Jupiter
-  plus Trojans at L4/L5 and two displaced into tadpole librations) and
+  plus Trojans at L4/L5, one displaced into a tadpole libration and one
+  pushed into a horseshoe orbit) and
   `transfer` (Earth->Mars Hohmann with two burns) and `mars2026` (real
   planet positions, Lambert arc from the 2026 window, one vector burn to
   match Mars), `halley` (1P/Halley among the planets from its 2061
@@ -147,7 +148,7 @@ halley    Halley's comet                    13880 steps     76.0 yr  dE/E +1.39e
           closest Halley-Earth: 0.0784 AU at 2134-05-09 17:20 (sampled every step)
           closest Halley-Venus: 0.0585 AU at 2061-08-19 17:20 (sampled every step)
 figure8   Figure-eight three-body orbit      9489 steps      3.0 T   dE/E +2.16e-14  dL/L 1.2e-14  361 frames  0.4s
-wrote orbit.html (541 KB)
+wrote orbit.html (542 KB)
 ```
 
 Each line reports steps, simulated years, the final relative energy error,
@@ -260,7 +261,8 @@ python3 -m http.server 8000
 
 then open <http://localhost:8000/orbit.html>. Pick a scenario at the top;
 for the Trojans, the frame defaults to "rotating with Jupiter" so the L4/L5
-points stand still and the displaced particles trace tadpole loops. Space
+points stand still, one displaced particle traces a tadpole loop round
+L4 and the other a horseshoe that swings through L3. Space
 toggles play/pause, the mouse wheel zooms, dragging pans.
 
 ## Tests
@@ -295,7 +297,9 @@ What is checked (bar → measured):
   element round trips, Hohmann numbers, Earth perihelion / aphelion 2026,
   Jupiter's 2026 opposition, Moon distance, barycentric start, the transfer
   probe meeting Mars within 300,000 km and circularising, L4/L5 particles
-  holding 60 deg and tadpole libration staying bounded, deterministic runs,
+  holding 60 deg, tadpole libration staying bounded with a period within
+  6% of the linear theory (measured 154 yr vs 148), the horseshoe
+  orbit passing L3 without approaching Jupiter, deterministic runs,
   and the viewer / CLI.
 
 ## Roadmap

@@ -59,6 +59,38 @@ class TestLagrange(unittest.TestCase):
         self.assertLess(hi, 110.0)        # ... without escaping
         self.assertGreater(hi - lo, 20.0)  # and really does move
 
+    def test_tadpole_period_and_horseshoe(self):
+        # The particle displaced from L5 was labelled a "large tadpole",
+        # but it does not stay on one side: it is a horseshoe orbit that
+        # passes behind the Sun (180 deg from Jupiter) yet never gets
+        # close to Jupiter.  The L4 tadpole's libration period is near the
+        # linear theory T_J / sqrt(27 mu / 4), lengthened a few per cent
+        # by its +-27 deg amplitude.
+        sc = scenarios.build("lagrange", years=480.0)
+        sim = sc.simulation()
+        ts, tad, horse = [], [], []
+
+        def cb(s):
+            ts.append(s.t / 365.25)
+            tad.append(angle_from_jupiter(s, "Tadpole") % 360.0)
+            horse.append(angle_from_jupiter(s, "Horseshoe") % 360.0)
+
+        sim.run(sc.duration, record_every=10.0, callback=cb)
+        self.assertGreater(max(horse), 300.0)       # starts on the L5 side ...
+        self.assertLess(min(horse), 150.0)          # ... crosses to L4's
+        self.assertTrue(any(170 < a < 190 for a in horse))  # via L3
+        self.assertGreater(min(horse), 10.0)        # never meets Jupiter
+        # Average out Jupiter's 11.9-year epicycles, then time the maxima.
+        w = int(11.86 * 365.25 / 10.0)
+        sm = [sum(tad[i:i + w]) / w for i in range(len(tad) - w)]
+        peaks = [ts[i + w // 2] for i in range(1, len(sm) - 1)
+                 if sm[i] > sm[i - 1] and sm[i] >= sm[i + 1]]
+        self.assertGreaterEqual(len(peaks), 2)
+        period = (peaks[-1] - peaks[0]) / (len(peaks) - 1)
+        theory = sc.notes["libration_years"]
+        self.assertGreater(period, theory)
+        self.assertLess(period / theory, 1.06)
+
 
 class TestRunRecorder(unittest.TestCase):
     def test_inner_run_energy_and_frames(self):
