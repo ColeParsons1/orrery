@@ -290,6 +290,7 @@ def run(scenario, scale=1e5):
             "angular_momentum_drift": sim.angular_momentum_error(),
         },
         "notes": scenario.notes,
+        "units": "dimensionless" if scenario.name == "figure8" else "au-day",
         "_sim": sim,
         "_states": states,
     }

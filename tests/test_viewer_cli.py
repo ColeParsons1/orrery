@@ -19,9 +19,16 @@ class TestViewer(unittest.TestCase):
         data = json.loads(m.group(1).replace("<\\/", "</"))
         self.assertEqual(data[0]["name"], "transfer")
         self.assertNotIn("_sim", data[0])
+        self.assertEqual(data[0]["units"], "au-day")
         for control in ('id="play"', 'id="speed"', 'id="trails"',
-                        'id="zoom"', 'id="frame"', 'id="legend"'):
+                        'id="zoom"', 'id="frame"', 'id="legend"',
+                        'id="probe"', 'id="readout"'):
             self.assertIn(control, html)
+
+    def test_figure8_marked_dimensionless(self):
+        res = scenarios.run(scenarios.build("figure8", periods=0.2))
+        self.assertEqual(res["units"], "dimensionless")
+        self.assertIn('run.units === "dimensionless"', viewer.render_html([res]))
 
 
 class TestCLI(unittest.TestCase):

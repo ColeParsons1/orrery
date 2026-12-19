@@ -99,7 +99,10 @@ never appears. `orrery`:
 - **`orrery/viewer.py`** - `orbit.html`: play/pause, speed, scrubber,
   trails with selectable length, zoom slider + mouse-wheel zoom with an AU
   scale bar, drag to pan, centre on any body, inertial or co-rotating
-  frame, legend, burn annotations and a log-scale energy-drift chart.
+  frame, legend, burn annotations, a log-scale energy-drift chart, and a
+  per-body readout (distance from the Sun, in-plane speed in km/s, and
+  the closest / farthest distance over the run; dimensionless units for
+  `figure8`).
 - **`orrery/transfers.py`** - porkchop grids of Lambert transfers
   between real planet positions (C3, departure / arrival v-infinity) and
   an SVG porkchop plot.

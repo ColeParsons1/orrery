@@ -100,6 +100,9 @@ _TEMPLATE = r"""<!DOCTYPE html>
       <option value="1000">long</option><option value="100000">full</option></select></label>
     <h2>Bodies</h2>
     <div class="legend" id="legend"></div>
+    <h2>Readout</h2>
+    <label>Body <select id="probe"></select></label>
+    <div class="stat" id="readout"></div>
     <h2>Energy drift |&Delta;E/E&#8320;|</h2>
     <canvas id="energy"></canvas>
     <div class="stat" id="stats"></div>
@@ -124,6 +127,9 @@ function load(i) {
   c.innerHTML = '<option value="-1">barycentre</option>';
   f.innerHTML = '<option value="-1">inertial</option>';
   $("legend").innerHTML = "";
+  const pr = $("probe"); pr.innerHTML = "";
+  run.bodies.forEach((b, k) => { if (b.name !== "Sun") pr.insertAdjacentHTML("beforeend", `<option value="${k}">${b.name}</option>`); });
+  computeRanges();
   run.bodies.forEach((b, k) => {
     c.insertAdjacentHTML("beforeend", `<option value="${k}">${b.name}</option>`);
     if (b.massive && b.name !== "Sun") f.insertAdjacentHTML("beforeend", `<option value="${k}">rotating with ${b.name}</option>`);
@@ -133,9 +139,41 @@ function load(i) {
   if (run.frame) { const k = run.bodies.findIndex(b => b.name === run.frame); if (k >= 0) f.value = String(k); }
   resetView();
   const s = run.stats;
-  $("stats").innerHTML = `integrator ${run.integrator}, dt ${run.dt} d<br>steps ${s.steps.toLocaleString()} over ${(s.days/365.25).toFixed(1)} yr<br>`+
+  const span = run.units === "dimensionless" ? `${(s.days / run.notes.period).toFixed(1)} periods` : `${(s.days/365.25).toFixed(1)} yr`;
+  $("stats").innerHTML = `integrator ${run.integrator}, dt ${run.dt}${run.units === "dimensionless" ? "" : " d"}<br>steps ${s.steps.toLocaleString()} over ${span}<br>`+
     `final &Delta;E/E ${s.energy_drift.toExponential(2)}<br>&Delta;p ${s.momentum_drift.toExponential(1)}, &Delta;L ${s.angular_momentum_drift.toExponential(1)}`;
   drawEnergy();
+}
+// Distance of body k from the Sun (or the origin if there is none).
+function sunIndex() { return run.bodies.findIndex(b => b.name === "Sun"); }
+function dist(fr, k) {
+  const p = pos(fr, k), si = sunIndex(), o = si >= 0 ? pos(fr, si) : [0, 0];
+  return Math.hypot(p[0] - o[0], p[1] - o[1]);
+}
+function computeRanges() {
+  run._ranges = run.bodies.map((b, k) => {
+    let lo = Infinity, hi = 0;
+    for (let fr = 0; fr < run.frames.length; fr++) { const d = dist(fr, k); if (d < lo) lo = d; if (d > hi) hi = d; }
+    return [lo, hi];
+  });
+}
+// In-plane speed from neighbouring frames (AU per time unit).
+function speed(fr, k) {
+  const a = Math.max(0, fr - 1), b = Math.min(run.frames.length - 1, fr + 1);
+  if (a === b) return 0;
+  const p = pos(a, k), q = pos(b, k), si = sunIndex();
+  let dx = q[0] - p[0], dy = q[1] - p[1];
+  if (si >= 0) { const sp = pos(a, si), sq = pos(b, si); dx -= sq[0] - sp[0]; dy -= sq[1] - sp[1]; }
+  return Math.hypot(dx, dy) / (run.times[b] - run.times[a]);
+}
+function drawReadout() {
+  const k = +$("probe").value;
+  if (!(k >= 0) || !run.bodies[k]) { $("readout").innerHTML = ""; return; }
+  const ref = sunIndex() >= 0 ? "Sun" : "centre", units = run.units === "dimensionless";
+  const d = dist(frame, k), v = speed(frame, k), r = run._ranges[k];
+  const vtxt = units ? v.toFixed(3) + " units" : (v * 149597870.7 / 86400).toFixed(2) + " km/s";
+  $("readout").innerHTML = `${run.bodies[k].name}: ${d.toFixed(4)} ${units ? "" : "AU "}from ${ref}<br>` +
+    `in-plane speed ${vtxt}<br>range over run ${r[0].toFixed(3)} &ndash; ${r[1].toFixed(3)}${units ? "" : " AU"}`;
 }
 function resetView() { viewAU = run.view_au; panX = panY = 0; $("zoom").value = Math.log2(viewAU); }
 
@@ -195,15 +233,18 @@ function draw() {
   const bar = niceAU(viewAU / 4), px = bar * s, x0 = 16 * dpr, y0 = cv.height - 18 * dpr;
   ctx.strokeStyle = "#d6dcea"; ctx.lineWidth = 2 * dpr; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x0 + px, y0);
   ctx.moveTo(x0, y0 - 5 * dpr); ctx.lineTo(x0, y0 + 5 * dpr); ctx.moveTo(x0 + px, y0 - 5 * dpr); ctx.lineTo(x0 + px, y0 + 5 * dpr); ctx.stroke();
-  ctx.fillStyle = "#d6dcea"; ctx.fillText(`${bar} AU`, x0 + px + 8 * dpr, y0 + 4 * dpr);
+  ctx.fillStyle = "#d6dcea"; ctx.fillText(run.units === "dimensionless" ? `${bar}` : `${bar} AU`, x0 + px + 8 * dpr, y0 + 4 * dpr);
   // HUD
   const t = run.times[frame];
-  let when = `day ${t.toFixed(1)}  (${(t / 365.25).toFixed(2)} yr)`;
+  let when = run.units === "dimensionless"
+    ? `t = ${t.toFixed(3)}  (${(t / run.notes.period).toFixed(2)} periods)`
+    : `day ${t.toFixed(1)}  (${(t / 365.25).toFixed(2)} yr)`;
   if (run.start) { const d = new Date(Date.parse(run.start + "Z") + t * 86400000); when = d.toISOString().slice(0, 10) + "  \u00b7  " + when; }
   $("hud").innerHTML = `${when}<br>&Delta;E/E\u2080 = ${run.energy[frame].toExponential(2)}<br>frame ${$("frame").selectedOptions[0].textContent}`;
   const ev = run.burns.filter(bn => t >= bn.t && t - bn.t < 40);
   $("event").style.opacity = ev.length ? 1 : 0; if (ev.length) $("event").textContent = "\u25b2 " + ev[0].label;
   $("scrub").value = frame;
+  drawReadout();
   drawEnergyCursor();
 }
 function drawEnergy() {
