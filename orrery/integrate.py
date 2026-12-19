@@ -49,6 +49,9 @@ class Burn:
     def apply(self, b):
         if self.mode == "prograde":
             speed = math.sqrt(sum(c * c for c in b.vel))
+            if speed == 0.0:
+                raise ValueError("prograde burn on %r, which is at rest: "
+                                 "use mode='vector'" % b.name)
             for i in range(3):
                 b.vel[i] += self.dv * b.vel[i] / speed
         else:
@@ -109,6 +112,8 @@ class Simulation:
         self.attractors = dict(attractors or {})
         self.burns = sorted(burns or [], key=lambda b: b.t)
         self._index = {b.name: i for i, b in enumerate(bodies)}
+        for burn in self.burns:
+            self._check_burn(burn)
         self._massive = [i for i, b in enumerate(bodies) if b.gm != 0.0]
         self._acc = None
         self.e0 = total_energy(bodies)
@@ -189,6 +194,26 @@ class Simulation:
                 self._drift(_YC[k] * h)
                 self._kick(_YD[k] * h, self.accelerations())
             self._drift(_YC[3] * h)
+
+    def _check_burn(self, burn):
+        """Reject burns that could only fail (or misfire) mid-run."""
+        if isinstance(burn.body, int):
+            if not 0 <= burn.body < len(self.bodies):
+                raise ValueError("burn targets body index %d, but there are "
+                                 "%d bodies" % (burn.body, len(self.bodies)))
+        elif burn.body not in self._index:
+            raise ValueError("burn targets unknown body %r" % (burn.body,))
+        if not math.isfinite(burn.t) or burn.t < self.t:
+            raise ValueError("burn epoch %r is before the simulation time %g"
+                             % (burn.t, self.t))
+        if burn.mode not in ("prograde", "vector"):
+            raise ValueError("burn mode must be 'prograde' or 'vector'")
+        if burn.mode == "vector" and len(burn.dv) != 3:
+            raise ValueError("a vector burn needs a 3-component dv")
+
+    def pending_burns(self):
+        """Burns that have not fired yet (e.g. scheduled past the run end)."""
+        return [b for b in self.burns if b.applied_at is None]
 
     def _apply_due_burns(self):
         for burn in self.burns:

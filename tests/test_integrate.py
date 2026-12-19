@@ -174,5 +174,35 @@ class TestMechanics(unittest.TestCase):
             Simulation([], 0.0)
 
 
+class TestBurnValidation(unittest.TestCase):
+    def pair(self):
+        sun = Body("Sun", GM_SUN, [0, 0, 0], [0, 0, 0])
+        probe = Body("Probe", 0.0, [1, 0, 0], [0, math.sqrt(GM_SUN), 0])
+        return [sun, probe]
+
+    def test_bad_burns_rejected_up_front(self):
+        bad = [Burn(10.0, "Voyager", 0.001),        # unknown body
+               Burn(10.0, 7, 0.001),                # index out of range
+               Burn(-1.0, "Probe", 0.001),          # before the start
+               Burn(10.0, "Probe", [0.001, 0.0], mode="vector"),
+               Burn(10.0, "Probe", 0.001, mode="retro")]
+        for burn in bad:
+            with self.subTest(body=burn.body, t=burn.t, mode=burn.mode):
+                with self.assertRaises(ValueError):
+                    Simulation(self.pair(), 1.0, burns=[burn])
+
+    def test_prograde_burn_at_rest_is_explained(self):
+        with self.assertRaises(ValueError) as ctx:
+            Simulation(self.pair(), 1.0, burns=[Burn(0.0, "Sun", 0.001)]).run(1.0)
+        self.assertIn("mode='vector'", str(ctx.exception))
+
+    def test_pending_burns_after_run(self):
+        sim = Simulation(self.pair(), 1.0,
+                         burns=[Burn(5.0, "Probe", 0.001),
+                                Burn(50.0, "Probe", 0.001)])
+        sim.run(10.0)
+        self.assertEqual([b.t for b in sim.pending_burns()], [50.0])
+
+
 if __name__ == "__main__":
     unittest.main()
