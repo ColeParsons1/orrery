@@ -4,7 +4,9 @@ The :class:`Simulation` holds a list of :class:`~orrery.bodies.Body` and
 advances it with either
 
 * ``"leapfrog"`` - kick-drift-kick velocity Verlet (2nd order), or
-* ``"yoshida"`` - Yoshida's 4th-order composition of leapfrog steps.
+* ``"yoshida"`` - Yoshida's 4th-order composition of leapfrog steps, or
+* ``"yoshida6"`` - Yoshida's 6th-order composition (solution A, seven
+  leapfrog sub-steps per step).
 
 Both are symplectic and time-reversible, so energy errors oscillate
 instead of growing secularly.  Bodies with ``gm == 0`` are test particles:
@@ -28,7 +30,32 @@ _W0 = -_CBRT2 / (2.0 - _CBRT2)
 _YC = (_W1 / 2.0, (_W0 + _W1) / 2.0, (_W0 + _W1) / 2.0, _W1 / 2.0)
 _YD = (_W1, _W0, _W1)
 
-INTEGRATORS = ("leapfrog", "yoshida")
+# Yoshida (1990) 6th-order "solution A": seven leapfrog sub-steps with
+# weights w3 w2 w1 w0 w1 w2 w3.
+_Y6_W1 = -1.17767998417887
+_Y6_W2 = 0.235573213359357
+_Y6_W3 = 0.784513610477560
+_Y6_W0 = 1.0 - 2.0 * (_Y6_W1 + _Y6_W2 + _Y6_W3)
+_Y6 = (_Y6_W3, _Y6_W2, _Y6_W1, _Y6_W0, _Y6_W1, _Y6_W2, _Y6_W3)
+
+
+def _drift_kick_coefficients(weights):
+    """Drift/kick coefficients of a symmetric composition of leapfrog steps.
+
+    Each leapfrog sub-step of weight w is drift(w/2) kick(w) drift(w/2);
+    adjacent drifts merge, giving len(weights)+1 drifts and len(weights)
+    kicks.
+    """
+    drifts = [weights[0] / 2.0]
+    for a, b in zip(weights, weights[1:]):
+        drifts.append((a + b) / 2.0)
+    drifts.append(weights[-1] / 2.0)
+    return tuple(drifts), tuple(weights)
+
+
+_Y6C, _Y6D = _drift_kick_coefficients(_Y6)
+
+INTEGRATORS = ("leapfrog", "yoshida", "yoshida6")
 
 
 class Burn:
@@ -200,10 +227,11 @@ class Simulation:
             self._acc = self.accelerations()
             self._kick(0.5 * h, self._acc)
         else:
-            for k in range(3):
-                self._drift(_YC[k] * h)
-                self._kick(_YD[k] * h, self.accelerations())
-            self._drift(_YC[3] * h)
+            cs, ds = (_YC, _YD) if self.integrator == "yoshida" else (_Y6C, _Y6D)
+            for k in range(len(ds)):
+                self._drift(cs[k] * h)
+                self._kick(ds[k] * h, self.accelerations())
+            self._drift(cs[-1] * h)
 
     def _check_burn(self, burn):
         """Reject burns that could only fail (or misfire) mid-run."""

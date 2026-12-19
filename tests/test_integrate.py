@@ -55,6 +55,20 @@ class TestTwoBodyAgainstKepler(unittest.TestCase):
         e2 = self._check("yoshida", 2.0, orbits=2, tol=1.0)
         self.assertGreater(e1 / e2, 10.0)
 
+    def test_sixth_order_convergence_and_accuracy(self):
+        from orrery.integrate import _YC, _YD, _Y6C, _Y6D
+        # Coefficients of a consistent method sum to one step.
+        for cs, ds in ((_YC, _YD), (_Y6C, _Y6D)):
+            self.assertAlmostEqual(sum(cs), 1.0, places=14)
+            self.assertAlmostEqual(sum(ds), 1.0, places=14)
+        # Halving dt cuts the error by ~2^6 = 64.
+        e1 = self._check("yoshida6", 8.0, orbits=2, tol=1.0)
+        e2 = self._check("yoshida6", 4.0, orbits=2, tol=1.0)
+        self.assertGreater(e1 / e2, 40.0)
+        # At equal force evaluations (7 vs 3 per step) it beats 4th order.
+        e4 = self._check("yoshida", 4.0 * 3 / 7, orbits=2, tol=1.0)
+        self.assertLess(e2, e4)
+
 
 class TestConservation(unittest.TestCase):
     def test_energy_drift_inner_system(self):

@@ -14,7 +14,8 @@ Hohmann transfer.
 
 The core engine is the **symplectic integrator**
 (`orrery/integrate.py`): kick-drift-kick velocity-Verlet (leapfrog, 2nd
-order) and Yoshida's 4th-order composition. The hard problem it must get
+order), Yoshida's 4th-order composition and his 6th-order composition.
+The hard problem it must get
 right is **long-horizon orbital accuracy**: over many orbits the
 integrated positions must track the analytic Kepler two-body solution to a
 small fraction of the semi-major axis, energy must stay bounded (symplectic
@@ -30,6 +31,10 @@ How it is scored, with the measured values as of 2026-12-18:
   Measured: Yoshida at dt = 1 day, e = 0.3 — worst error **8.1e-06 a**
   over 5 orbits; leapfrog at dt = 0.1 day — **1.2e-04 a**; Yoshida at
   e = 0.7 — **8.5e-06 a** over 4 orbits. All are 100x+ inside the bar.
+- **6th-order composition** (`yoshida6`, Yoshida 1990 solution A): the
+  2-orbit error falls **3.6e-05 -> 5.9e-07 -> 9.4e-09 a** as dt halves
+  8 -> 4 -> 2 days (ratios 61 and 63, i.e. 6th order), and at equal
+  force evaluations it is **47x** more accurate than `yoshida`.
 - **Energy conservation**, full solar system (Sun + 8 planets, Yoshida,
   dt = 2 d): max relative energy error over **20 simulated years** is
   **3.4e-07** (test bar 1e-6); angular momentum to **2.2e-15**.
@@ -71,8 +76,8 @@ never appears. `orrery`:
 - **`orrery/bodies.py`** - Sun, eight planets and the Moon: JPL approximate
   elements (Standish, valid 1800-2050), mean lunar elements, IAU mass
   ratios, Julian Dates, barycentric recentring.
-- **`orrery/integrate.py`** - `Simulation` with `leapfrog` (2nd order) and
-  `yoshida` (4th order) steppers, O(N^2) pairwise gravity, test particles,
+- **`orrery/integrate.py`** - `Simulation` with `leapfrog` (2nd order),
+  `yoshida` (4th order) and `yoshida6` (6th order) steppers, O(N^2) pairwise gravity, test particles,
   attractor restriction, `Burn` events, exact-duration runs, energy /
   momentum / angular-momentum drift.
 - **`orrery/scenarios.py`** - `inner`, `solar`, `lagrange` (Sun-Jupiter
@@ -112,6 +117,7 @@ Single scenarios and overrides:
 python3 -m orrery list
 python3 -m orrery run --scenario inner --date 2030-06-01 --years 3 --out out/inner.html
 python3 -m orrery run --scenario lagrange --integrator leapfrog --dt 5 --out out/trojans.html
+python3 -m orrery run --scenario inner --integrator yoshida6 --dt 1 --out out/inner6.html
 python3 -m orrery run --scenario solar --years 165 --dt 4 --out out/neptune-year.html
 ```
 
@@ -222,9 +228,9 @@ the remaining work is hard-problem work:
 - **Adaptive or per-body time steps** — Mercury's 88-day period currently
   limits the global dt; block-timestep or individual-step schemes would
   speed up the inner system without giving up symplecticity.
-- **Higher-order / tuned compositions** — higher-order Yoshida
-  compositions or a Kepler-splitting (integration Kepler + interaction
-  corrections) to push the 5-orbit Kepler error below 1e-8 a.
+- **Kepler splitting** — integrate the Keplerian part exactly and
+  compose only the interaction kicks (Wisdom-Holman style) to push the
+  5-orbit Kepler error below 1e-8 a at day-scale steps.
 - **General relativity** — the 1PN correction that drives Mercury's
   perihelion precession, so the 20-year energy test also explains the
   known secular drift.

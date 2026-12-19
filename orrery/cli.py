@@ -58,7 +58,7 @@ def build_parser():
                         "whose length follows from the transfer orbit)")
     r.add_argument("--dt", type=_positive, default=None,
                    help="override the step size in days")
-    r.add_argument("--integrator", choices=("yoshida", "leapfrog"),
+    r.add_argument("--integrator", choices=("yoshida", "yoshida6", "leapfrog"),
                    default="yoshida")
     r.add_argument("--out", default="orbit.html")
 
